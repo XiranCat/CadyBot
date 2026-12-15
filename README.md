@@ -130,3 +130,7 @@ ruff check src tests
 
 ## Lisans
 Bu proje [MIT lisansı](LICENSE) ile paylaşılır.
+
+## İletişim
+- E-posta: [xirancat@gmail.com](mailto:xirancat@gmail.com)
+- Hata ve öneriler için: [GitHub Issues](https://github.com/XiranCat/CadyBot/issues)
