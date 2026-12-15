@@ -1,0 +1,243 @@
+"""Kanal kayıt defteri: bot hangi kanallarda çalışıyor, her kanalın ayarı ve hafızası.
+
+Benzetme: apartman görevlisinin daire listesi. Gelen mektubun üstündeki daire numarasına
+(broadcaster_user_id) bakılır, o dairenin kuralları (ayarları) uygulanır. Listede olmayan
+dairenin mektubu açılmaz.
+
+İki mod var:
+- Çok kanal: ChannelRegistry(db). Kanallar veritabanındaki aktif kanallardır.
+- Eski tek kanal: ChannelRegistry.single(store). Tek bir kanal; numarası bot kurulurken
+  (.env içindeki kanal adından) öğrenilir ve bind_legacy ile bağlanır.
+"""
+
+from __future__ import annotations
+
+import logging
+import threading
+import time
+from collections import OrderedDict, deque
+
+from .database import Database, DatabaseError
+from .settings_store import SettingsStore
+
+log = logging.getLogger(__name__)
+
+# Kanal başına hafıza sınırları (çok kanalda bellek şişmesin)
+MAX_REMEMBERED_USERS = 2000
+MAX_MESSAGES_PER_USER = 50
+
+
+class ChannelState:
+    """Bir kanalın çalışma anındaki durumu: ayarlar + son chat'ten hatırlananlar."""
+
+    def __init__(
+        self, broadcaster_user_id: int | None, slug: str, settings: SettingsStore, *, forbidden: bool = False
+    ) -> None:
+        self.broadcaster_user_id = broadcaster_user_id
+        self.slug = slug
+        self.settings = settings
+        # Kick bu kanalda 403 döndü mü (bot moderatör değil)
+        self.forbidden = forbidden
+        # kullanıcı adı (küçük harf) -> kullanıcı numarası
+        self.users: OrderedDict[str, int] = OrderedDict()
+        # Bu kanalda moderatör olduğunu gördüğümüz kullanıcılar (moderatörlük kanala özeldir)
+        self.mods: set[int] = set()
+        # kullanıcı numarası -> son mesajlarının (mesaj no, zaman) listesi
+        self.messages: OrderedDict[int, deque[tuple[str, float]]] = OrderedDict()
+        # Özel komutların son kullanım zamanı (bekleme süresi kanal başına)
+        self.command_last_used: dict[str, float] = {}
+
+    @property
+    def label(self) -> str:
+        """Kayıtlarda gösterilecek kanal adı."""
+        return self.slug or str(self.broadcaster_user_id)
+
+    def remember(self, user_id: int, username: str, message_id: str, is_mod: bool) -> None:
+        key = username.lower()
+        self.users[key] = user_id
+        self.users.move_to_end(key)
+        while len(self.users) > MAX_REMEMBERED_USERS:
+            self.users.popitem(last=False)
+        if is_mod:
+            self.mods.add(user_id)
+        else:
+            self.mods.discard(user_id)
+        if message_id:
+            history = self.messages.setdefault(user_id, deque(maxlen=MAX_MESSAGES_PER_USER))
+            history.append((message_id, time.time()))
+            self.messages.move_to_end(user_id)
+            while len(self.messages) > MAX_REMEMBERED_USERS:
+                self.messages.popitem(last=False)
+
+    def is_known_mod(self, user_id: int) -> bool:
+        return user_id in self.mods
+
+    def known_user_id(self, username: str) -> int | None:
+        return self.users.get(username.lower())
+
+    def pop_messages(self, user_id: int) -> list[tuple[str, float]]:
+        history = self.messages.pop(user_id, None)
+        return list(history) if history else []
+
+
+class ChannelRegistry:
+    """Botun çalıştığı kanalların listesi. Bot ve panel aynı nesneyi kullanır."""
+
+    def __init__(self, db: Database) -> None:
+        self.db = db
+        self._channels: dict[int, ChannelState] = {}
+        self._legacy: ChannelState | None = None
+        self._lock = threading.RLock()
+
+    @classmethod
+    def single(cls, store: SettingsStore, slug: str = "") -> ChannelRegistry:
+        """Eski tek kanal modu: verilen ayar deposu tek kanalın ayarıdır."""
+        registry = cls(store.db)
+        registry._legacy = ChannelState(None, slug, store)
+        return registry
+
+    @property
+    def is_legacy(self) -> bool:
+        return self._legacy is not None
+
+    @property
+    def legacy_channel(self) -> ChannelState | None:
+        return self._legacy
+
+    def bind_legacy(self, broadcaster_user_id: int | None) -> None:
+        """Tek kanal modunda kanalın Kick numarasını bağlar (kurulumda öğrenilir)."""
+        if self._legacy is None:
+            raise RuntimeError("bind_legacy sadece tek kanal modunda kullanılır.")
+        with self._lock:
+            self._legacy.broadcaster_user_id = broadcaster_user_id
+
+    # ---------- Okuma ----------
+    def resolve(self, broadcaster_user_id: int | None) -> ChannelState | None:
+        """Gelen mesajın kanal numarasına göre kanalı bulur. Kayıtlı değilse None.
+
+        Tek kanal modunda numara yoksa (eski mesaj biçimi) tek kanal kabul edilir.
+        """
+        with self._lock:
+            if self._legacy is not None:
+                bound = self._legacy.broadcaster_user_id
+                if bound is None:
+                    return None
+                if broadcaster_user_id is None or broadcaster_user_id == bound:
+                    return self._legacy
+                return None
+            if broadcaster_user_id is None:
+                return None
+            return self._channels.get(broadcaster_user_id)
+
+    def get(self, broadcaster_user_id: int) -> ChannelState | None:
+        if broadcaster_user_id is None:
+            return None
+        return self.resolve(broadcaster_user_id)
+
+    def channels(self) -> list[ChannelState]:
+        """Şu an izlenen kanallar (tek kanal modunda numarası bağlanmışsa o kanal)."""
+        with self._lock:
+            if self._legacy is not None:
+                return [self._legacy] if self._legacy.broadcaster_user_id is not None else []
+            return list(self._channels.values())
+
+    # ---------- Veritabanıyla eşitleme ----------
+    def reload(self) -> tuple[list[int], list[int]]:
+        """Aktif kanalları veritabanından yeniden okur. (eklenenler, çıkarılanlar) döndürür.
+
+        Panel başka bir süreçte kanal eklediyse/çıkardıysa bot böyle fark eder.
+        DatabaseError fırlatabilir.
+        """
+        if self._legacy is not None:
+            return [], []
+        rows = self.db.list_channels(active_only=True)
+        with self._lock:
+            # Kanal 0 sadece yerel tek kanal modu içindir; çok kanalda izlenmez
+            wanted = {r["broadcaster_user_id"]: r for r in rows if r["broadcaster_user_id"] >= 1}
+            removed = [cid for cid in self._channels if cid not in wanted]
+            for cid in removed:
+                del self._channels[cid]
+            added = []
+            for cid, row in wanted.items():
+                state = self._channels.get(cid)
+                if state is None:
+                    self._channels[cid] = self._make_state(row)
+                    added.append(cid)
+                else:
+                    state.slug = row["slug"]
+                    state.forbidden = row["last_forbidden_at"] is not None
+            return added, removed
+
+    def _make_state(self, row: dict) -> ChannelState:
+        cid = row["broadcaster_user_id"]
+        return ChannelState(
+            cid, row["slug"], SettingsStore(self.db, cid), forbidden=row["last_forbidden_at"] is not None
+        )
+
+    def add(self, broadcaster_user_id: int, slug: str) -> ChannelState:
+        """Kanalı veritabanına ekler (veya yeniden aktif yapar) ve izlemeye başlar.
+
+        ValueError (geçersiz numara/ad) veya DatabaseError fırlatabilir.
+        """
+        if self._legacy is not None:
+            raise RuntimeError("Tek kanal modunda kanal eklenemez.")
+        if isinstance(broadcaster_user_id, bool) or not isinstance(broadcaster_user_id, int) or broadcaster_user_id < 1:
+            raise ValueError("broadcaster_user_id pozitif bir tam sayı olmalı.")
+        row = self.db.add_channel(broadcaster_user_id, slug)
+        with self._lock:
+            state = self._channels.get(broadcaster_user_id)
+            if state is None:
+                state = self._make_state(row)
+                self._channels[broadcaster_user_id] = state
+            else:
+                state.slug = row["slug"]
+            return state
+
+    def remove(self, broadcaster_user_id: int) -> bool:
+        """Kanalı pasif yapar (ayarlar silinmez) ve izlemeyi bırakır. Kanal yoksa False."""
+        if self._legacy is not None:
+            raise RuntimeError("Tek kanal modunda kanal çıkarılamaz.")
+        existed = self.db.set_channel_active(broadcaster_user_id, False)
+        with self._lock:
+            self._channels.pop(broadcaster_user_id, None)
+        return existed
+
+    def inactive_channel_ids(self) -> set[int]:
+        """Veritabanında kayıtlı ama pasif kanallar (aboneliği silinmesi gerekenler)."""
+        if self._legacy is not None:
+            return set()
+        return {
+            c["broadcaster_user_id"] for c in self.db.list_channels(active_only=False) if not c["active"]
+        }
+
+    # ---------- 403 (bot moderatör değil) ----------
+    def mark_forbidden(self, state: ChannelState) -> bool:
+        """403 durumunu kaydeder. Durum yeni değiştiyse True (uyarı bir kez yazılsın diye)."""
+        with self._lock:
+            if state.forbidden:
+                return False
+            state.forbidden = True
+        self._write_forbidden(state, True)
+        return True
+
+    def clear_forbidden(self, state: ChannelState) -> bool:
+        """Bot tekrar işlem yapabildiyse 403 durumunu kaldırır. Durum değiştiyse True."""
+        with self._lock:
+            if not state.forbidden:
+                return False
+            state.forbidden = False
+        self._write_forbidden(state, False)
+        return True
+
+    def _write_forbidden(self, state: ChannelState, forbidden: bool) -> None:
+        # Tek kanal modunda gerçek kanal veritabanında yok (orada kanal 0 var); yazmaya gerek yok
+        if self._legacy is not None or state.broadcaster_user_id is None:
+            return
+        try:
+            if forbidden:
+                self.db.record_forbidden(state.broadcaster_user_id)
+            else:
+                self.db.clear_forbidden(state.broadcaster_user_id)
+        except (DatabaseError, ValueError) as exc:
+            # Kayıt yazılamasa da bot çalışmaya devam etsin
+            log.error("Kanal %s için 403 durumu kaydedilemedi: %s", state.label, exc)

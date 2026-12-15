@@ -1,0 +1,17 @@
+# Gizli bilgiler: asla GitHub'a gitmemeli
+.env
+data/
+
+# Python'un kendi oluşturduğu geçici dosyalar
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# Yerel dosyalar: herkese açık depoya girmemeli
+# deploy/: laptop kurulum yönergeleri (kişisel ayrıntılar var)
+deploy/
+# site-eski/: eski sitenin yerel yedeği
+site-eski/

@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CadyBot (Kick) · CadyCommunity</title>
+  <meta name="description" content="CadyBot, Kick kanalın için ücretsiz moderasyon botu: yasaklı kelime ve link filtresi, moderatör komutları, özel komutlar.">
+  <meta name="theme-color" content="#0b0e0f">
+  <link rel="icon" type="image/webp" href="logo.webp">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="theme-kick">
+  <a class="skip-link" href="#icerik">İçeriğe geç</a>
+
+  <!-- Üst çubuk: marka + menü + panel düğmesi -->
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a class="brand" href="index.html" title="CadyCommunity ana sayfası">
+        <img src="logo.webp" alt="" width="40" height="40">
+        <span>CadyCommunity</span>
+      </a>
+      <nav class="nav" aria-label="Sayfa menüsü">
+        <ul>
+          <li><a href="#ozellikler">Özellikler</a></li>
+          <li><a href="#kurulum">Kurulum</a></li>
+          <li><a href="#komutlar">Komutlar</a></li>
+          <li><a href="#sss">SSS</a></li>
+          <li><a href="#sorun-bildir">Sorun bildir</a></li>
+          <li><a href="/panel/">Panel</a></li>
+        </ul>
+      </nav>
+      <a class="btn btn-primary btn-small topbar-cta" href="/panel/">Botu kanalına ekle</a>
+    </div>
+  </header>
+
+  <main id="icerik">
+    <!-- Giriş bölümü -->
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div>
+          <span class="badge">CadyBot · Kick için · Ücretsiz</span>
+          <h1><span class="gradient-text">Yakışıklı Modcat</span></h1>
+          <p class="lead">CadyBot, Kick chat'in için 7/24 nöbet tutan moderasyon botu. Yasaklı kelimeleri ve istenmeyen linkleri siler, moderatör komutlarını yerine getirir, senin yazdığın özel komutlara cevap verir.</p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="/panel/">Botu kanalına ekle</a>
+            <a class="btn btn-ghost" href="#komutlar">Komutlara bak</a>
+          </div>
+          <p class="small muted">Kurulum gerekmez: Kick hesabınla giriş yap, tek tıkla ekle.</p>
+        </div>
+        <img class="hero-logo" src="logo.webp" alt="Kulaklık takmış turuncu kedi: CadyBot logosu" width="320" height="320">
+      </div>
+    </section>
+
+    <!-- Özellikler -->
+    <section id="ozellikler" class="section">
+      <div class="wrap">
+        <h2>Neler yapar?</h2>
+        <p class="section-lead">Chat'i temiz tutmak için gereken her şey, tek bir botta.</p>
+        <div class="cards">
+          <article class="card">
+            <span class="card-icon" aria-hidden="true">🚫</span>
+            <h3>Yasaklı kelime filtresi</h3>
+            <p>Listedeki kelimeyi içeren mesajı siler. Her kelimeye ayrı ceza seçersin: sadece silme, belirli dakika timeout ya da kalıcı ban.</p>
+          </article>
+          <article class="card">
+            <span class="card-icon" aria-hidden="true">🔗</span>
+            <h3>Link filtresi</h3>
+            <p>Moderatör olmayanların paylaştığı linkleri siler. İzin verdiğin siteleri listeye ekleyebilir, istersen ceza da verebilirsin.</p>
+          </article>
+          <article class="card">
+            <span class="card-icon" aria-hidden="true">🛡️</span>
+            <h3>Moderatör komutları</h3>
+            <p><code>!ban</code>, <code>!timeout</code>, <code>!unban</code>, <code>!kelimeekle</code>, <code>!kelimesil</code>, <code>!temizle</code>: chat'ten hızlıca müdahale et.</p>
+          </article>
+          <article class="card">
+            <span class="card-icon" aria-hidden="true">💬</span>
+            <h3>Özel komutlar</h3>
+            <p>Kod yazmadan kendi komutlarını ekle. Örneğin <code>!discord</code> yazılınca bot Discord adresini paylaşsın.</p>
+          </article>
+          <article class="card">
+            <span class="card-icon" aria-hidden="true">⚙️</span>
+            <h3>Web paneli</h3>
+            <p>Tüm ayarları tarayıcıdan açıp kapatırsın. Değişiklikler hemen uygulanır, her kanalın ayarı kendine özeldir.</p>
+          </article>
+          <article class="card">
+            <span class="card-icon" aria-hidden="true">🐾</span>
+            <h3>7/24 nöbette</h3>
+            <p>Bot sunucuda çalışır; senin bilgisayarının açık olması gerekmez. Kick'in resmi API'sini kullanır.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Kurulum -->
+    <section id="kurulum" class="section section-alt">
+      <div class="wrap">
+        <h2>3 adımda kanalına ekle</h2>
+        <ol class="steps">
+          <li class="step">
+            <h3>Kick ile giriş yap</h3>
+            <p>Panele git ve yayıncı hesabınla <strong>Kick ile giriş yap</strong>. Şifren bize gelmez, giriş Kick'in kendi sayfasında olur.</p>
+          </li>
+          <li class="step">
+            <h3>Botu kanalına ekle</h3>
+            <p>Panelde <strong>Botu kanalıma ekle</strong> düğmesine bas. CadyBot kanalının chat'ini dinlemeye başlar.</p>
+          </li>
+          <li class="step">
+            <h3>Moderatör yap</h3>
+            <p>Kendi chat'ine şunu yaz: <code class="code-big">/mod CadyBot</code> Bot moderatör olmazsa mesaj silemez ve ceza veremez.</p>
+          </li>
+        </ol>
+        <div class="center">
+          <a class="btn btn-primary" href="/panel/">Botu kanalına ekle</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Komutlar -->
+    <section id="komutlar" class="section">
+      <div class="wrap">
+        <h2>Komutlar</h2>
+        <p class="section-lead">Bu komutları sadece <strong>yayıncı ve moderatörler</strong> kullanabilir. Başkası yazarsa bot sessizce yok sayar. Her komutu panelden açıp kapatabilirsin.</p>
+        <!-- Dar ekranda tablo yana kayar -->
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Komut</th>
+                <th scope="col">Ne yapar?</th>
+                <th scope="col">Örnek</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>!ban kişi [sebep]</code></td>
+                <td>Kişiyi kalıcı olarak banlar. Sebep yazmak isteğe bağlı.</td>
+                <td><code>!ban spamci reklam</code></td>
+              </tr>
+              <tr>
+                <td><code>!timeout kişi dakika</code></td>
+                <td>Kişiyi belirtilen süre susturur (1 dakika ile 7 gün = 10080 dakika arası).</td>
+                <td><code>!timeout ahmet 10</code></td>
+              </tr>
+              <tr>
+                <td><code>!unban kişi</code></td>
+                <td>Ban'ı veya timeout'u kaldırır.</td>
+                <td><code>!unban ahmet</code></td>
+              </tr>
+              <tr>
+                <td><code>!kelimeekle kelime sil|ban|timeout dakika</code></td>
+                <td>Yasaklı kelime ekler ve cezasını seçer: <code>sil</code> sadece siler, <code>ban</code> banlar, <code>timeout</code> yanına yazılan dakika kadar susturur. Birden çok kelimeli ifade de eklenebilir.</td>
+                <td><code>!kelimeekle kötükelime timeout 5</code><br><code>!kelimeekle reklam sil</code></td>
+              </tr>
+              <tr>
+                <td><code>!kelimesil kelime</code></td>
+                <td>Kelimeyi yasaklı listeden çıkarır.</td>
+                <td><code>!kelimesil reklam</code></td>
+              </tr>
+              <tr>
+                <td><code>!temizle kişi</code></td>
+                <td>Kişinin son 1 saatte yazdığı mesajları siler.</td>
+                <td><code>!temizle spamci</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="table-note small muted">Kullanıcı adının başına <code>@</code> koysan da olur: <code>!ban @spamci</code></p>
+
+        <div class="callout">
+          <h3>Özel komutlar</h3>
+          <p>Panelin <strong>Özel Komutlar</strong> bölümünden kendi komutlarını eklersin: komutun adını ve botun vereceği cevabı yazman yeterli. İstersen komutu sadece moderatörlere açabilirsin.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- SSS: <details> ile JavaScript'siz açılır -->
+    <section id="sss" class="section section-alt">
+      <div class="narrow">
+        <h2>Sık sorulan sorular</h2>
+        <details class="faq">
+          <summary>CadyBot ücretli mi?</summary>
+          <p>Hayır, CadyBot ücretsizdir.</p>
+        </details>
+        <details class="faq">
+          <summary>Bot neden mesajı silmedi veya ceza vermedi?</summary>
+          <p>En sık neden, botun kanalında moderatör olmamasıdır. Chat'ine <code>/mod CadyBot</code> yaz. Ayrıca yayıncı ve moderatörler hiçbir filtreye takılmaz; denemeyi moderatör olmayan bir hesapla yap.</p>
+        </details>
+        <details class="faq">
+          <summary>Ayarları nereden değiştiririm?</summary>
+          <p>Panelden: yasaklı kelimeler, cezalar, link filtresi ve özel komutlar orada. Bazı ayarları chat'ten de değiştirebilirsin (<code>!kelimeekle</code>, <code>!kelimesil</code>).</p>
+        </details>
+        <details class="faq">
+          <summary>Botu kanalımdan nasıl çıkarırım?</summary>
+          <p>Panele giriş yap ve botu kanalından çıkar. İstersen chat'ine <code>/unmod CadyBot</code> yazarak moderatörlüğünü de geri al.</p>
+        </details>
+        <details class="faq">
+          <summary>Şifrem veya hesabım güvende mi?</summary>
+          <p>Giriş Kick'in kendi sayfasında yapılır; şifren CadyBot'a hiç gelmez. Bot sadece Kick'in resmi API'sini kullanır.</p>
+        </details>
+      </div>
+    </section>
+
+    <!-- Ortak "Sorun bildir" bloğu -->
+    <section id="sorun-bildir" class="section">
+      <div class="narrow center">
+        <h2>Bir sorun mu var?</h2>
+        <p class="section-lead">Hata bulduysan veya bir fikrin varsa GitHub'da sorun kaydı aç. İyi bir kayıtta şunlar olur: ne yaptın, ne olmasını bekledin, ne oldu.</p>
+        <a class="btn btn-accent" href="https://github.com/XiranCat/CadyBot/issues" rel="noopener noreferrer">GitHub'da sorun bildir</a>
+        <p class="small muted">Kayıt herkese açıktır: şifre, token veya kişisel bilgi yazma.</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- Alt bilgi -->
+  <footer class="footer">
+    <div class="wrap footer-inner">
+      <span class="footer-brand">
+        <img src="logo.webp" alt="" width="28" height="28">
+        <span>CadyCommunity</span>
+      </span>
+      <p>CadyBot, CadyCommunity'nin bağımsız bir projesidir; Kick ile resmi bir bağlantısı yoktur.</p>
+      <a href="https://github.com/XiranCat/CadyBot" rel="noopener noreferrer">GitHub</a>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,834 @@
+/* CadyCommunity sitesi: tüm stiller tek dosyada (JavaScript yok) */
+
+/* ---------- Sabit renkler + varsayılan tema (ana sayfa) ---------- */
+:root {
+  color-scheme: dark;
+
+  /* Platform ve kedi renkleri (her temada aynı) */
+  --green: #53fc18;
+  --discord: #5865f2;
+  --discord-light: #a5adff;
+  --yellow: #ffc21a;
+  --orange: #ff7a00;
+  --gradient: linear-gradient(90deg, var(--yellow), var(--orange));
+  --radius: 14px;
+  --header-h: 64px;
+
+  /* Ana sayfa teması (theme-home) */
+  --bg: #0d0a14;
+  --bg-alt: #141021;
+  --card: #1b1530;
+  --card-border: #2e2547;
+  --topbar-bg: rgb(13 10 20 / .9);
+  --text: #ece9f3;
+  --muted: #a49cb8;
+  --primary: linear-gradient(90deg, var(--green), var(--discord));
+  --primary-text: #0b0e0f;
+  --primary-glow: 0 0 18px rgb(83 252 24 / .3), 0 0 22px rgb(88 101 242 / .3);
+  --title: linear-gradient(90deg, var(--green), var(--discord) 35%, var(--orange) 70%, var(--yellow));
+  --accent: var(--green);
+  --code-bg: #261d3d;
+  --hero-glows:
+    radial-gradient(circle at 85% 25%, rgb(83 252 24 / .14), transparent 40%),
+    radial-gradient(circle at 60% 90%, rgb(255 122 0 / .12), transparent 40%),
+    radial-gradient(circle at 10% 80%, rgb(88 101 242 / .2), transparent 45%);
+  --logo-glow: 0 0 40px rgb(83 252 24 / .3), 0 0 70px rgb(88 101 242 / .3), 0 0 110px rgb(255 122 0 / .18);
+}
+
+/* Kick teması */
+.theme-kick {
+  --bg: #0b0e0f;
+  --bg-alt: #111517;
+  --card: #181d20;
+  --card-border: #2a3136;
+  --topbar-bg: rgb(11 14 15 / .9);
+  --text: #eef2ee;
+  --muted: #9fa9a3;
+  --primary: var(--green);
+  --primary-text: #0b0e0f;
+  --primary-glow: 0 0 18px rgb(83 252 24 / .35);
+  --title: var(--gradient);
+  --accent: var(--green);
+  --code-bg: #1c2a1a;
+  --hero-glows:
+    radial-gradient(circle at 80% 30%, rgb(83 252 24 / .14), transparent 45%),
+    radial-gradient(circle at 10% 80%, rgb(255 122 0 / .14), transparent 45%);
+  --logo-glow: 0 0 40px rgb(83 252 24 / .35), 0 0 90px rgb(255 122 0 / .2);
+}
+
+/* Discord teması */
+.theme-discord {
+  --bg: #313338;
+  --bg-alt: #2b2d31;
+  --card: #383a40;
+  --card-border: #4e5058;
+  --topbar-bg: rgb(30 31 34 / .92);
+  --text: #f2f3f5;
+  --muted: #b5bac1;
+  --primary: var(--discord);
+  --primary-text: #ffffff;
+  --primary-glow: 0 0 18px rgb(88 101 242 / .45);
+  --title: var(--gradient);
+  --accent: var(--discord-light);
+  --code-bg: #2b2d31;
+  --hero-glows:
+    radial-gradient(circle at 80% 30%, rgb(88 101 242 / .25), transparent 45%),
+    radial-gradient(circle at 10% 80%, rgb(255 122 0 / .14), transparent 45%);
+  --logo-glow: 0 0 40px rgb(88 101 242 / .45), 0 0 90px rgb(255 122 0 / .2);
+}
+
+/* ---------- Temel ---------- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: system-ui, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.55;
+  background: var(--bg);
+  color: var(--text);
+}
+
+img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+a {
+  color: var(--yellow);
+}
+
+a:hover {
+  color: var(--orange);
+}
+
+:focus-visible {
+  outline: 3px solid var(--yellow);
+  outline-offset: 2px;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.2;
+}
+
+h2 {
+  font-size: clamp(1.6rem, 4vw, 2.2rem);
+}
+
+h3 {
+  font-size: 1.15rem;
+}
+
+code {
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: .92em;
+  background: var(--code-bg);
+  color: var(--accent);
+  padding: 1px 6px;
+  border-radius: 5px;
+  overflow-wrap: anywhere;
+}
+
+/* Hareket istemeyenler için yumuşak kaydırma ve geçişler kapalı */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+  }
+}
+
+/* ---------- Yardımcı sınıflar ---------- */
+.wrap {
+  width: min(1100px, 100% - 2rem);
+  margin-inline: auto;
+}
+
+.narrow {
+  width: min(760px, 100% - 2rem);
+  margin-inline: auto;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.small {
+  font-size: .9rem;
+}
+
+.center {
+  text-align: center;
+}
+
+/* Menüden bir bölüme atlayınca başlık yapışkan üst çubuğun altında kalmasın */
+section[id],
+main[id] {
+  scroll-margin-top: calc(var(--header-h) + 8px);
+}
+
+/* "İçeriğe geç" bağlantısı: sadece klavyeyle odaklanınca görünür */
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 100;
+  padding: .6rem 1rem;
+  border-radius: 8px;
+  background: var(--yellow);
+  color: #1a0e00;
+  font-weight: 700;
+}
+
+.skip-link:focus {
+  left: 1rem;
+  top: 1rem;
+}
+
+/* Genel "a:hover" turuncusu sarı zeminde okunmaz; koyu kalsın */
+.skip-link:hover,
+.skip-link:focus {
+  color: #1a0e00;
+}
+
+/* ---------- Düğmeler ---------- */
+.btn {
+  display: inline-block;
+  padding: .8rem 1.4rem;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  transition: transform .15s ease, filter .15s ease, background-color .15s ease;
+}
+
+.btn:hover {
+  transform: translateY(-2px);
+}
+
+.btn-primary,
+.btn-primary:hover {
+  background: var(--primary);
+  color: var(--primary-text);
+  box-shadow: var(--primary-glow);
+}
+
+.btn-primary:hover {
+  filter: brightness(1.12);
+}
+
+.btn-accent,
+.btn-accent:hover {
+  background: var(--gradient);
+  color: #1a0e00;
+}
+
+.btn-ghost,
+.btn-ghost:hover {
+  border-color: var(--yellow);
+  color: var(--yellow);
+}
+
+.btn-ghost:hover {
+  background-color: rgb(255 194 26 / .1);
+}
+
+.btn-small {
+  padding: .5rem 1rem;
+  font-size: .9rem;
+}
+
+/* ---------- Üst çubuk ---------- */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: var(--topbar-bg);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--card-border);
+}
+
+.topbar-inner {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  height: var(--header-h);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: var(--text);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.brand:hover {
+  color: var(--text);
+}
+
+.brand img {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.nav {
+  margin-left: auto;
+}
+
+.nav ul {
+  display: flex;
+  gap: 1.2rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nav a {
+  color: var(--muted);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.nav a:hover {
+  color: var(--accent);
+}
+
+/* ---------- Hero (giriş bölümü) ---------- */
+.hero {
+  padding-block: clamp(2.5rem, 7vw, 5rem);
+  background: var(--hero-glows);
+}
+
+.hero-grid {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 2.5rem;
+  align-items: center;
+}
+
+.badge {
+  display: inline-block;
+  padding: .3rem .9rem;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  color: var(--accent);
+  font-size: .9rem;
+  font-weight: 600;
+}
+
+.hero h1 {
+  margin: .8rem 0 .6rem;
+  font-size: clamp(2.4rem, 7vw, 4rem);
+  line-height: 1.1;
+}
+
+/* Başlık yazısına renk geçişi (gradient) */
+.gradient-text {
+  background: var(--title);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.lead {
+  max-width: 36rem;
+  font-size: 1.15rem;
+  color: var(--muted);
+}
+
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .8rem;
+  margin: 1.5rem 0 1rem;
+}
+
+.hero-logo {
+  justify-self: center;
+  width: min(320px, 70vw);
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 50%;
+  box-shadow: var(--logo-glow);
+}
+
+/* Üç renkli şerit: Kick yeşili, Discord moru, kedi turuncusu */
+.platform-strip {
+  display: block;
+  width: 180px;
+  height: 6px;
+  margin: .4rem 0 1rem;
+  border-radius: 999px;
+  background: linear-gradient(90deg,
+      var(--green) 0 33%,
+      var(--discord) 33% 66%,
+      var(--orange) 66% 100%);
+}
+
+/* ---------- Bölümler ---------- */
+.section {
+  padding-block: clamp(2.5rem, 6vw, 4.5rem);
+}
+
+.section-alt {
+  background: var(--bg-alt);
+  border-block: 1px solid var(--card-border);
+}
+
+.section h2 {
+  margin: 0 0 .6rem;
+  text-align: center;
+}
+
+.section-lead {
+  max-width: 44rem;
+  margin: 0 auto 2rem;
+  text-align: center;
+  color: var(--muted);
+}
+
+/* ---------- Kartlar ---------- */
+.card,
+.step,
+.callout {
+  background: var(--card);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius);
+  padding: 1.4rem;
+}
+
+.card {
+  transition: transform .2s ease, border-color .2s ease;
+}
+
+.card:hover {
+  border-color: var(--orange);
+  transform: translateY(-3px);
+}
+
+.card h3 {
+  margin: .5rem 0;
+}
+
+.card p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.card-icon {
+  display: block;
+  font-size: 1.8rem;
+  line-height: 1;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1.2rem;
+}
+
+/* ---------- Proje kartları ---------- */
+.projects {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 1.4rem;
+}
+
+.project {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-top: 4px solid var(--green);
+}
+
+.project-discord {
+  border-top-color: var(--discord);
+}
+
+.project h3 {
+  padding-right: 5.5rem; /* durum hapının altına girmesin */
+}
+
+.platform-kick {
+  color: var(--green);
+}
+
+.platform-discord {
+  color: var(--discord-light);
+}
+
+/* Sağ üstteki durum hapı */
+.status {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  padding: .2rem .7rem;
+  border: 1px solid;
+  border-radius: 999px;
+  font-size: .8rem;
+  font-weight: 700;
+}
+
+.status-live {
+  color: var(--green);
+  border-color: var(--green);
+  background: rgb(83 252 24 / .1);
+}
+
+.status-soon {
+  color: var(--yellow);
+  border-color: var(--yellow);
+  background: rgb(255 194 26 / .1);
+}
+
+.project-discord .status-soon {
+  color: var(--discord-light);
+  border-color: var(--discord);
+  background: rgb(88 101 242 / .15);
+}
+
+/* "Yakında" kartı: kesik çizgili, soluk, üstüne gelince kıpırdamaz */
+.project-soon {
+  border-style: dashed;
+  border-top-style: solid;
+  opacity: .75;
+}
+
+.project-soon:hover {
+  transform: none;
+  border-color: var(--card-border);
+  border-top-color: var(--discord);
+}
+
+.project-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem;
+  margin-top: auto;
+  padding-top: 1.2rem;
+}
+
+/* ---------- Kurulum adımları ---------- */
+.steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1.6rem;
+  margin: 2.5rem 0 2rem;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.step {
+  position: relative;
+  padding-top: 2rem;
+  counter-increment: step;
+}
+
+/* Kartın üstünden taşan yuvarlak numara */
+.step::before {
+  content: counter(step);
+  position: absolute;
+  top: -20px;
+  left: 1.2rem;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--gradient);
+  color: #1a0e00;
+  font-weight: 800;
+}
+
+.step h3 {
+  margin: 0 0 .5rem;
+}
+
+.step p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.code-big {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin: .7rem 0;
+  padding: .5rem .9rem;
+  font-size: 1.05rem;
+}
+
+/* ---------- Komut tablosu ---------- */
+.table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius);
+}
+
+table {
+  width: 100%;
+  min-width: 640px;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: .8rem 1rem;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--card-border);
+}
+
+th {
+  background: var(--card);
+  color: var(--yellow);
+  font-size: .9rem;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+/* Komut ve örnek sütunları satır kırmaz; tablodaki kodlar harf harf bölünmesin */
+td:first-child,
+td:last-child {
+  white-space: nowrap;
+}
+
+td code {
+  overflow-wrap: normal;
+}
+
+/* Açıklama sütunu çok daralmasın (dar ekranda tablo zaten yana kayar) */
+td:nth-child(2) {
+  min-width: 16rem;
+}
+
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+tbody tr:hover {
+  background: rgb(255 255 255 / .03);
+}
+
+.table-note {
+  margin: .8rem 0 0;
+}
+
+/* ---------- Bilgi kutusu ve SSS ---------- */
+.callout {
+  margin-top: 2rem;
+  border-left: 4px solid var(--orange);
+}
+
+.callout h3 {
+  margin: 0 0 .5rem;
+}
+
+.callout p {
+  margin: 0;
+  color: var(--muted);
+}
+
+/* SSS: <details> ile JavaScript'siz açılır kapanır */
+.faq {
+  margin-bottom: .8rem;
+  background: var(--card);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius);
+}
+
+.faq summary {
+  padding: 1rem 1.4rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.faq[open] summary {
+  color: var(--yellow);
+}
+
+.faq p {
+  margin: 0;
+  padding: 0 1.4rem 1.2rem;
+  color: var(--muted);
+}
+
+/* ---------- Alt bilgi ---------- */
+.footer {
+  padding: 1.6rem 0;
+  border-top: 1px solid var(--card-border);
+  color: var(--muted);
+  font-size: .9rem;
+}
+
+.footer-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+}
+
+.footer-brand {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.footer-brand img {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.footer p {
+  flex: 1;
+  margin: 0;
+}
+
+/* ---------- Discord "Yakında" sayfası ---------- */
+.hero-soon {
+  display: grid;
+  align-items: center;
+  min-height: calc(100vh - var(--header-h) - 90px);
+}
+
+.soon-logo {
+  width: 220px;
+  aspect-ratio: 1;
+  margin: 0 auto 1.4rem;
+  object-fit: cover;
+  border-radius: 50%;
+  box-shadow: var(--logo-glow);
+}
+
+.soon-badge {
+  position: static;
+  display: inline-block;
+}
+
+.hero-soon .lead {
+  margin-inline: auto;
+}
+
+.hero-soon .hero-actions {
+  justify-content: center;
+}
+
+/* ---------- Tablet ---------- */
+@media (max-width: 900px) {
+  .cards {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .steps {
+    grid-template-columns: 1fr;
+    gap: 2.2rem;
+  }
+}
+
+/* ---------- Telefon ---------- */
+@media (max-width: 720px) {
+  :root {
+    --header-h: 104px;
+  }
+
+  /* Üst çubuk iki satır: üstte marka (+ düğme), altta yana kayan menü */
+  .topbar-inner {
+    flex-wrap: wrap;
+    align-content: center;
+    gap: .5rem;
+    /* Sabit yükseklik yerine "en az": çok dar telefonda içerik kesilmesin */
+    height: auto;
+    min-height: var(--header-h);
+    padding-block: .4rem;
+  }
+
+  .brand {
+    font-size: 1.05rem;
+  }
+
+  /* Marka + düğme 375px'te tek satıra sığsın */
+  .topbar-cta {
+    margin-left: auto;
+    padding: .45rem .8rem;
+    font-size: .82rem;
+  }
+
+  .nav {
+    order: 3;
+    width: 100%;
+    margin-left: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .nav ul {
+    padding-bottom: 2px;
+  }
+
+  /* Hero tek sütun, ortalı, logo üstte */
+  .hero-grid {
+    grid-template-columns: 1fr;
+    text-align: center;
+  }
+
+  .hero-logo {
+    order: -1;
+    width: 200px;
+  }
+
+  .lead {
+    margin-inline: auto;
+  }
+
+  .hero-actions {
+    justify-content: center;
+  }
+
+  .platform-strip {
+    margin-inline: auto;
+  }
+
+  .cards,
+  .projects {
+    grid-template-columns: 1fr;
+  }
+
+  .footer-inner {
+    flex-direction: column;
+    text-align: center;
+  }
+}

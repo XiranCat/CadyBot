@@ -1,0 +1,10 @@
+# Botun çalışması için gereken kütüphaneler (sürümler sabitlendi, herkes aynı sürümü kurar)
+fastapi==0.167.0
+uvicorn==0.56.0
+httpx==0.29.0
+python-dotenv==1.2.4
+cryptography==51.0.1
+
+# Sadece geliştirme ve test için
+pytest==9.2.0
+ruff==0.17.7

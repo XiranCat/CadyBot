@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="same-origin">
+  <meta name="theme-color" content="#0b0e0f">
+  <title>CadyBot Paneli · CadyCommunity</title>
+  <link rel="icon" type="image/webp" href="logo.webp">
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<!-- Her bot kendi platformunun renklerini kullanır: Kick paneli theme-kick (ileride Discord paneli theme-discord). -->
+<body class="theme-kick">
+  <!-- Sitenin üst çubuğu. Ana sayfa ve Kick botu bağlantıları tek alan adında siteye gider;
+       alan adı gelene kadar site sunulmadığı için ngrok'ta boş sayfaya düşerler (G13, bilinen durum). -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/" title="CadyCommunity ana sayfası">
+        <img src="logo.webp" alt="" width="36" height="36">
+        <span>CadyCommunity</span>
+      </a>
+      <nav class="nav" aria-label="Site menüsü">
+        <a href="/">Ana sayfa</a>
+        <a href="/kick.html">Kick botu</a>
+        <a href="https://github.com/XiranCat/CadyBot/issues" rel="noopener noreferrer">Sorun bildir</a>
+        <a href="/panel/" aria-current="page">Panel</a>
+      </nav>
+      <div id="user-box" class="user-box" hidden>
+        <label for="channel-select">Kanal:</label>
+        <select id="channel-select"></select>
+        <span id="user-name" class="muted"></span>
+        <button id="logout-btn" type="button" class="secondary">Çıkış yap</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+
+  <div id="stale-banner" class="banner warn" hidden>
+    <span id="stale-text">Ayarlar başka bir yerden değişti (chat komutu veya başka bir editör). Görmek için yenile.</span>
+    <button id="stale-reload" type="button">Yenile</button>
+  </div>
+
+  <!-- Giriş ekranı -->
+  <main id="login-view" class="card narrow" hidden>
+    <h1>Hoş geldin</h1>
+    <p>CadyBot'u kanalına eklemek ve ayarlarını değiştirmek için Kick hesabınla giriş yap.
+      Panel sadece kullanıcı adını okur, şifren bize gelmez.</p>
+    <p id="login-message" class="error" hidden></p>
+    <a class="button big" href="/auth/login">Kick ile giriş yap</a>
+  </main>
+
+  <main id="loading-view" class="card narrow"><p>Yükleniyor…</p></main>
+
+  <!-- Ana panel -->
+  <main id="app-view" hidden>
+    <nav class="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="status" class="active">Durum</button>
+      <button type="button" role="tab" data-tab="words" data-needs-settings>Yasaklı Kelimeler</button>
+      <button type="button" role="tab" data-tab="links" data-needs-settings>Link Filtresi</button>
+      <button type="button" role="tab" data-tab="commands" data-needs-settings>Komutlar</button>
+      <button type="button" role="tab" data-tab="custom" data-needs-settings>Özel Komutlar</button>
+      <button type="button" role="tab" data-tab="perms">Yetkiler</button>
+    </nav>
+    <p id="save-status" class="save-status muted" aria-live="polite"></p>
+
+    <!-- Durum -->
+    <section id="tab-status" class="card tab-panel">
+      <h2>Kendi kanalın</h2>
+      <p id="own-status"></p>
+      <div class="row">
+        <button id="add-bot-btn" type="button" hidden>Botu kanalıma ekle</button>
+        <button id="remove-bot-btn" type="button" class="danger" hidden>Botu kanalımdan çıkar</button>
+      </div>
+      <div id="mod-hint" class="banner info" hidden>
+        Botun mesaj silip ceza verebilmesi için kanalının chat'ine şunu yaz:
+        <code>/mod CadyBot</code>
+      </div>
+
+      <div id="current-box" hidden>
+        <h2>Seçili kanal: <span id="current-slug"></span></h2>
+        <p id="current-role" class="muted"></p>
+        <p id="current-active"></p>
+        <div id="forbidden-warn" class="banner error" hidden>
+          <strong>Bot bu kanalda moderatör değil.</strong>
+          <span id="forbidden-time"></span>
+          Kick işlemleri reddediyor (403). Kanal sahibi chat'e <code>/mod CadyBot</code> yazmalı.
+        </div>
+      </div>
+      <p id="no-channel" class="muted" hidden>Henüz yönettiğin bir kanal yok. Botu kanalına ekleyerek başlayabilirsin.</p>
+    </section>
+
+    <!-- Yasaklı kelimeler -->
+    <section id="tab-words" class="card tab-panel" hidden>
+      <label class="check"><input type="checkbox" id="word-enabled"> Kelime filtresi açık</label>
+      <p class="muted small">Moderatörler ve yayıncı filtrelere takılmaz.</p>
+      <table class="list">
+        <thead><tr><th>Kelime</th><th>Ceza</th><th></th></tr></thead>
+        <tbody id="word-rows"></tbody>
+      </table>
+      <p id="word-count" class="muted small"></p>
+      <p class="muted small">Cezayı değiştirmek için kelimenin Ceza hücresine tıkla (veya Tab ile gelip Enter'a bas).</p>
+      <form id="word-form" class="row wrap">
+        <label>Kelime: <input id="new-word" maxlength="100" autocomplete="off"></label>
+        <span>Ceza:</span>
+        <span id="word-penalty"></span>
+        <button type="submit">Ekle / Güncelle</button>
+      </form>
+    </section>
+
+    <!-- Link filtresi -->
+    <section id="tab-links" class="card tab-panel" hidden>
+      <label class="check"><input type="checkbox" id="link-enabled"> Moderatör olmayanların linklerini sil</label>
+      <div class="row"><span>Link atana ceza:</span><span id="link-penalty"></span></div>
+      <h3>İzinli siteler <span class="muted small">(boşsa tüm linkler silinir)</span></h3>
+      <ul id="domain-rows" class="plain-list"></ul>
+      <form id="domain-form" class="row">
+        <input id="new-domain" maxlength="253" placeholder="ör. youtube.com" autocomplete="off">
+        <button type="submit">Ekle</button>
+      </form>
+    </section>
+
+    <!-- Komutlar -->
+    <section id="tab-commands" class="card tab-panel" hidden>
+      <p>Moderatör komutları (sadece moderatörler ve yayıncı kullanabilir):</p>
+      <div id="command-checks"></div>
+      <hr>
+      <label class="check"><input type="checkbox" id="chat-replies"> Bot, komutlardan sonra chat'e kısa bir cevap yazsın</label>
+    </section>
+
+    <!-- Özel komutlar -->
+    <section id="tab-custom" class="card tab-panel" hidden>
+      <p>Kod yazmadan komut ekle. Cevapta <code>{isim}</code> yazarsan, yazan kişinin adı konur.</p>
+      <table class="list">
+        <thead><tr><th>Komut</th><th>Cevap</th><th>Bekleme</th><th>Sadece mod</th><th>Durum</th><th></th></tr></thead>
+        <tbody id="custom-rows"></tbody>
+      </table>
+      <p id="custom-count" class="muted small"></p>
+      <form id="custom-form" class="grid-form">
+        <label>Komut adı (! olmadan) <input id="c-name" maxlength="30" autocomplete="off"></label>
+        <label>Bekleme (sn) <input id="c-cooldown" type="number" min="0" max="3600" value="10"></label>
+        <label class="wide">Cevap <input id="c-response" maxlength="500" autocomplete="off"></label>
+        <label class="check"><input type="checkbox" id="c-mod"> Sadece moderatörler</label>
+        <label class="check"><input type="checkbox" id="c-enabled" checked> Açık</label>
+        <div class="row wide">
+          <button type="submit">Kaydet (ekle / güncelle)</button>
+          <button type="button" id="c-clear" class="secondary">Formu temizle</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Yetkiler -->
+    <section id="tab-perms" class="card tab-panel" hidden>
+      <h2>Yetkiler</h2>
+      <ul>
+        <li><strong>Sahip:</strong> botu kanala ekler/çıkarır, editör ekler/çıkarır, tüm ayarları değiştirir.</li>
+        <li><strong>Editör:</strong> ayarları değiştirebilir; botu ekleyip çıkaramaz, editör yönetemez.</li>
+      </ul>
+      <p id="perm-role" class="muted"></p>
+      <div id="owner-perms" hidden>
+        <h3>Editörler</h3>
+        <ul id="editor-rows" class="plain-list"></ul>
+        <form id="editor-form" class="row">
+          <label>Kanal adı: <input id="new-editor" maxlength="25" placeholder="kick.com/ sonrasındaki kısım" autocomplete="off"></label>
+          <button type="submit">Editör ekle</button>
+        </form>
+        <h3>İşlem kaydı <button type="button" id="audit-reload" class="secondary small-btn">Yenile</button></h3>
+        <table class="list">
+          <thead><tr><th>Zaman</th><th>Kim</th><th>İşlem</th></tr></thead>
+          <tbody id="audit-rows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

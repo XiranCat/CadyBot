@@ -1,0 +1,152 @@
+/* CadyBot paneli.
+   Renkler sitenin tema sistemiyle aynı: <body class="theme-kick"> (ileride theme-discord).
+   Turuncu-sarı (kedinin rengi) her temada vardır; platform renkleri temaya göre değişir.
+   Site sunulmasa da panel çalışsın diye bu dosya ve logo panel/ içinde durur. */
+:root {
+  color-scheme: dark;
+  /* Sabit renkler */
+  --green: #53fc18;       /* Kick yeşili */
+  --yellow: #ffc21a;
+  --orange: #ff7a00;
+  --gradient: linear-gradient(90deg, var(--yellow), var(--orange));
+  --danger: #e03131;
+  --radius: 10px;
+
+  /* Tema değişkenleri (varsayılan = Kick; tema sınıfı yoksa da düzgün görünsün) */
+  --bg: #0b0e0f;
+  --bg-alt: #111517;
+  --card: #181d20;
+  --border: #2a3136;
+  --topbar-bg: rgb(11 14 15 / .9);
+  --text: #eef2ee;
+  --muted: #9fa9a3;
+  --accent: var(--green);         /* ana düğme, seçili sekme, menü üstüne gelme */
+  --accent-text: #0b0e0f;         /* yeşil düğme üstündeki yazı */
+  --code-bg: #1c2a1a;
+  --input-bg: #111517;
+  --row-hover: rgb(255 255 255 / .04);
+  --warn-bg: #4a3f12;
+  --error-bg: #4d1f1f;
+  --info-bg: #15324a;
+}
+
+/* Kick paneli: Kick'in koyu grisi + Kick yeşili + turuncu-sarı (site/style.css .theme-kick ile aynı) */
+.theme-kick {
+  --bg: #0b0e0f;
+  --bg-alt: #111517;
+  --card: #181d20;
+  --border: #2a3136;
+  --topbar-bg: rgb(11 14 15 / .9);
+  --text: #eef2ee;
+  --muted: #9fa9a3;
+  --accent: var(--green);
+  --accent-text: #0b0e0f;
+  --code-bg: #1c2a1a;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+[hidden] { display: none !important; }
+a { color: var(--yellow); }
+a:hover { color: var(--orange); }
+:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+code { font-family: Consolas, "Cascadia Mono", monospace; background: var(--code-bg); color: var(--accent); padding: 1px 6px; border-radius: 5px; overflow-wrap: anywhere; }
+h1, h2, h3 { line-height: 1.2; }
+
+/* ---------- Üst çubuk (sitedeki gibi) ---------- */
+.topbar {
+  position: sticky; top: 0; z-index: 50;
+  background: var(--topbar-bg);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--border);
+}
+.topbar-inner {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.5rem;
+  width: min(1100px, 100% - 2rem); margin-inline: auto; min-height: 64px; padding: .4rem 0;
+}
+.brand { display: flex; align-items: center; gap: .6rem; color: var(--text); text-decoration: none; font-weight: 800; font-size: 1.15rem; }
+.brand:hover { color: var(--text); }
+.brand img { border-radius: 50%; }
+.nav { display: flex; gap: 1.2rem; }
+.nav a { color: var(--muted); text-decoration: none; font-weight: 600; white-space: nowrap; }
+.nav a:hover { color: var(--accent); }
+.nav a[aria-current="page"] { color: var(--accent); }
+.user-box { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-left: auto; }
+
+/* ---------- Sayfa düzeni ---------- */
+main { max-width: 900px; margin: 16px auto; padding: 0 12px; }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+.narrow { max-width: 520px; }
+main.card { margin-top: 40px; }
+main.card h1 { background: var(--gradient); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+.tabs button { background: transparent; color: var(--muted); border: 1px solid transparent; border-bottom: none; border-radius: 6px 6px 0 0; }
+.tabs button:hover:not(:disabled) { color: var(--accent); }
+.tabs button.active { background: var(--card); color: var(--accent); border-color: var(--border); font-weight: 600; }
+.tabs button:disabled { opacity: .45; }
+.tab-panel { border-top-left-radius: 0; }
+.save-status { min-height: 1.2em; margin: 4px 0; font-size: .9rem; }
+
+/* ---------- Düğmeler ve kutular ---------- */
+button, .button { font: inherit; font-weight: 600; cursor: pointer; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-text); text-decoration: none; display: inline-block; }
+button:hover:not(:disabled), .button:hover { filter: brightness(1.12); color: var(--accent-text); }
+button.secondary { background: transparent; color: var(--text); border-color: var(--border); }
+button.secondary:hover:not(:disabled) { color: var(--text); border-color: var(--yellow); }
+button.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+button.danger:hover:not(:disabled) { color: #fff; }
+button:disabled { cursor: not-allowed; opacity: .6; }
+.button.big { font-size: 1.1rem; padding: 10px 22px; }
+.small-btn { padding: 2px 10px; font-size: .85rem; }
+input, select { font: inherit; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--input-bg); color: var(--text); }
+input[type="number"] { width: 6.5em; }
+input[type="checkbox"] { width: auto; accent-color: var(--green); }
+
+.row { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
+.wrap { flex-wrap: wrap; }
+.check { display: block; margin: 6px 0; }
+.grid-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; margin-top: 12px; }
+.grid-form label:not(.check) { display: flex; flex-direction: column; gap: 2px; }
+.grid-form .wide { grid-column: 1 / -1; }
+.penalty { display: inline-flex; gap: 6px; align-items: center; }
+.penalty input[type="text"] { width: 7em; }
+/* Kelime listesindeki tıklanabilir Ceza hücresi ve içinde açılan seçici */
+table.list td.penalty-cell { cursor: pointer; white-space: nowrap; }
+table.list td.penalty-cell:hover { background: var(--row-hover); }
+table.list td.penalty-cell:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.inline-editor { flex-wrap: wrap; }
+.inline-editor select, .inline-editor input { padding: 2px 6px; }
+
+table.list { width: 100%; border-collapse: collapse; margin: 10px 0; }
+table.list th, table.list td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+table.list th { color: var(--yellow); font-size: .85rem; text-transform: uppercase; letter-spacing: .04em; }
+table.list td.break { word-break: break-word; }
+table.list tr.clickable { cursor: pointer; }
+table.list tr.clickable:hover { background: var(--row-hover); }
+.plain-list { list-style: none; padding: 0; }
+.plain-list li { display: flex; justify-content: space-between; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--border); }
+hr { border: 0; border-top: 1px solid var(--border); }
+
+/* ---------- Mesajlar ---------- */
+.muted { color: var(--muted); }
+.small { font-size: .85rem; }
+.error { color: #ff8787; }
+.banner { padding: 10px 14px; border-radius: 6px; margin: 10px 0; }
+.banner.warn { background: var(--warn-bg); display: flex; gap: 12px; align-items: center; justify-content: space-between; max-width: 900px; margin: 10px auto; }
+.banner.error { background: var(--error-bg); }
+.banner.info { background: var(--info-bg); }
+.notice { position: fixed; right: 16px; bottom: 16px; max-width: 420px; padding: 10px 14px; border-radius: 6px; background: var(--text); color: var(--bg); box-shadow: 0 4px 16px rgba(0,0,0,.35); z-index: 60; }
+.notice.error { background: var(--danger); color: #fff; }
+
+/* ---------- Telefon ---------- */
+@media (max-width: 720px) {
+  .topbar-inner { gap: .4rem 1rem; }
+  /* Menü ikinci satıra iner, sığmazsa yana kaydırılır */
+  .nav { order: 3; width: 100%; overflow-x: auto; padding-bottom: .3rem; scrollbar-width: none; }
+  .nav::-webkit-scrollbar { display: none; }
+  .user-box { order: 4; width: 100%; margin-left: 0; }
+}
+@media (max-width: 600px) {
+  .grid-form { grid-template-columns: 1fr; }
+  table.list th, table.list td { padding: 4px; font-size: .9rem; }
+}

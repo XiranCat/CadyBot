@@ -1,0 +1,12 @@
+# Test ve kod kontrol araçlarının ayarları
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "I", "UP", "ASYNC", "RUF"]
+ignore = ["RUF001", "RUF002", "RUF003"]  # Türkçe karakterler hakkındaki uyarılar
