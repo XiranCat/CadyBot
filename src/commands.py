@@ -43,7 +43,18 @@ def parse_command(text: str, prefix: str) -> tuple[str, list[str]] | None:
 
 ADD_WORD_USAGE = "Kullanım: !kelimeekle kelime sil|ban|timeout dakika"
 # Kick moda ban/timeout/silme verdirmiyor (403/400); istek hiç gönderilmez
-MOD_TARGET_MESSAGE = "Kick moderatörlere ceza verdirmiyor; önce modluğunu kaldır."
+MOD_TARGET_MESSAGE = "Moderatörlere ve kanal sahibine ceza verilmez."
+# Kick API moderatör listesi vermiyor; rolü bilinmeyen kişiye ceza göndermek bir modu banlayabilir
+UNKNOWN_TARGET_MESSAGE = (
+    "Bu kişiyi son 24 saatte chat'te görmedim; moderatör olup olmadığını bilemiyorum. "
+    "Gerekirse Kick'in kendi /ban komutunu kullan."
+)
+# Kick 403 döndü: hedef mod olabilir veya bot kanalda mod değil (bot ikisini her zaman ayıramaz)
+FORBIDDEN_MESSAGE = (
+    "Kick izin vermedi. Hedef moderatör olabilir; değilse bot bu kanalda moderatör değil, "
+    "chat'e /mod {bot} yazın."
+)
+GENERIC_ERROR_MESSAGE = "İşlem yapılamadı, Kick bir hata döndürdü."
 
 
 def parse_minutes(arg: str) -> int | None:
@@ -114,7 +125,11 @@ class CommandHandler:
                 await builtin[name](channel, ctx, args)
             except KickApiError as exc:
                 self.bot.activity(f"{channel.label}: '{name}' komutu başarısız: {exc}")
-                await self.bot.reply(channel, ctx, "İşlem yapılamadı, Kick bir hata döndürdü.")
+                if exc.status == 403:
+                    text = FORBIDDEN_MESSAGE.format(bot=self.bot.config.bot_username)
+                else:
+                    text = GENERIC_ERROR_MESSAGE
+                await self.bot.reply(channel, ctx, text)
             except DatabaseError as exc:
                 self.bot.activity(f"{channel.label}: '{name}' komutu ayarları kaydedemedi: {exc}")
                 await self.bot.reply(channel, ctx, "Ayar kaydedilemedi, biraz sonra tekrar dene.")
@@ -132,8 +147,11 @@ class CommandHandler:
     ) -> tuple[int, str] | None:
         """Komuttaki kullanıcı adını Kick kullanıcı numarasına çevirir, kontrolleri yapar.
 
-        block_mods=True ise hedef bilinen bir moderatörse (yayıncı yazsa bile) None döner:
-        Kick modlara ceza verdirmiyor, istek boşuna gider ve 403/400 döner.
+        block_mods=True (ban, timeout, temizle) ise yayıncı yazsa bile:
+        - hedef bilinen bir moderatörse None döner (modlara ceza verilmez; Kick ban'a izin veriyor),
+        - hedefin rolü bilinmiyorsa (son 24 saatte chat'te görülmediyse) None döner: Kick API
+          moderatör listesi vermediği için bilinmeyen kişi bir mod olabilir.
+        Kanal sahibi, bot ve komutu yazan kişi her zaman reddedilir.
         """
         if not raw:
             await self.bot.reply(channel, ctx, "Kullanıcı adı yazmalısın.")
@@ -151,6 +169,9 @@ class CommandHandler:
             return None
         if block_mods and channel.is_known_mod(user_id):
             await self.bot.reply(channel, ctx, MOD_TARGET_MESSAGE)
+            return None
+        if block_mods and not channel.role_is_known(user_id):
+            await self.bot.reply(channel, ctx, UNKNOWN_TARGET_MESSAGE)
             return None
         return user_id, username
 

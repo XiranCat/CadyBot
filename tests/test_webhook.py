@@ -65,6 +65,24 @@ def test_valid_signature_accepted(client):
     assert client.received == [{"content": "hi"}]
 
 
+def test_requests_are_counted_and_saved_on_shutdown(tmp_path, monkeypatch):
+    """Gelen her istek (geçersiz olanlar dahil) tünel sayacına girer; kapanırken diske yazılır."""
+
+    async def fake_setup_loop(self):
+        return None
+
+    monkeypatch.setattr(Bot, "setup_loop", fake_setup_loop)
+    config = Config("id", "secret", "botum", "kanal", "http://localhost:8000/callback", "127.0.0.1", 8000, tmp_path)
+    app = webhook.create_app(config, SettingsStore(tmp_path / "s.json"), ActivityLog(), webhook.Runtime())
+    with TestClient(app) as c:
+        c.get("/")
+        c.post("/webhook", content=b"{}")  # imzasız: reddedilir ama ngrok yine sayar
+        c.get("/yok")
+        assert app.state.usage.count == 3
+    saved = json.loads((tmp_path / "usage.json").read_text(encoding="utf-8"))
+    assert saved["count"] == 3
+
+
 def test_duplicate_event_processed_once(client):
     send(client, {"content": "hi"}, message_id="same")
     send(client, {"content": "hi"}, message_id="same")

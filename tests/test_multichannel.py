@@ -327,6 +327,111 @@ def test_forbidden_on_seen_non_mod_target_by_command_recorded(db, store_a, tmp_p
     assert db.get_channel(CHANNEL_A)["last_forbidden_at"] is not None
 
 
+def chat_texts(api):
+    return [call[2] for call in api.calls if call[0] == "chat"]
+
+
+def seen_viewer(bot, channel_id=CHANNEL_A, user_id=555, username="uzakkisi"):
+    """Hedefin chat'te (rozetsiz) yazdığını taklit eder: rolü bilinir, komut Kick'e gider."""
+    message = chat(channel_id, "selam", f"s{user_id}", user_id=user_id)
+    message["sender"]["username"] = username
+    asyncio.run(bot.handle_chat_event(message))
+
+
+def test_forbidden_command_explains_both_reasons_in_chat(db, store_a, tmp_path):
+    """!ban'a Kick 403 dönerse chat'e iki ihtimali anlatan mesaj ve /mod <bot> yazılır."""
+    bot, api = make_multi_bot(db, tmp_path)
+    seen_viewer(bot)
+    api.forbidden = True
+    asyncio.run(bot.handle_chat_event(mod_chat(CHANNEL_A, "!ban uzakkisi", 2, "mod")))
+    texts = chat_texts(api)
+    assert len(texts) == 1
+    assert "Hedef moderatör olabilir" in texts[0] and "/mod botum" in texts[0]
+    # Hedef rozetsiz görüldüğü için 403 = bot mod değil: panel uyarısı yazılır
+    assert db.get_channel(CHANNEL_A)["last_forbidden_at"] is not None
+
+
+def test_other_kick_error_keeps_generic_message(db, store_a, tmp_path):
+    """403 dışındaki Kick hatalarında eski genel mesaj kalır."""
+    bot, api = make_multi_bot(db, tmp_path)
+    seen_viewer(bot)
+
+    async def broken_ban(*args, **kwargs):
+        raise KickApiError("sunucu hatası", 500)
+
+    api.ban = broken_ban
+    asyncio.run(bot.handle_chat_event(mod_chat(CHANNEL_A, "!ban uzakkisi", 2, "mod")))
+    assert chat_texts(api) == ["İşlem yapılamadı, Kick bir hata döndürdü."]
+
+
+def test_forbidden_message_respects_chat_replies_off(db, store_a, tmp_path):
+    """Kanalda 'chat'e cevap yaz' kapalıysa 403 mesajı da yazılmaz."""
+    store_a.update(lambda s: s.update(chat_replies=False))
+    bot, api = make_multi_bot(db, tmp_path)
+    seen_viewer(bot)
+    api.forbidden = True
+    asyncio.run(bot.handle_chat_event(mod_chat(CHANNEL_A, "!ban uzakkisi", 2, "mod")))
+    assert chat_texts(api) == []
+
+
+def test_role_seen_in_one_channel_does_not_count_in_other(db, store_a, store_b, tmp_path):
+    """A kanalında görülen kişi B'de bilinmiyor sayılır (modluk kanala özeldir)."""
+    bot, api = make_multi_bot(db, tmp_path)
+    seen_viewer(bot, channel_id=CHANNEL_A)
+    asyncio.run(bot.handle_chat_event(mod_chat(CHANNEL_B, "!ban uzakkisi", 2, "mod")))
+    assert not [c for c in api.calls if c[0] == "ban"]
+
+
+# ----- Bellek temizliği -----
+def test_prune_drops_old_messages_keeps_new_and_users(db, store_a, tmp_path):
+    """1 saatten eski mesaj kayıtları atılır; yeniler, kullanıcı adları ve modlar kalır."""
+    from src.channel_registry import ChannelState
+
+    channel = ChannelState(CHANNEL_A, "kanal_a", store_a)
+    channel.remember(1, "eski", "e1", is_mod=False)
+    channel.remember(2, "karisik", "k1", is_mod=True)
+    channel.remember(2, "karisik", "k2", is_mod=True)
+    # Zamanları elle ayarla: e1 ve k1 eski, k2 yeni
+    channel.messages[1][0] = ("e1", 100.0)
+    channel.messages[2][0] = ("k1", 100.0)
+    channel.messages[2][1] = ("k2", 5000.0)
+    assert channel.prune_messages(cutoff=1000.0) == 2
+    assert 1 not in channel.messages  # mesajı kalmayan kişi listeden çıktı
+    assert list(channel.messages[2]) == [("k2", 5000.0)]
+    assert channel.known_user_id("eski") == 1 and channel.known_user_id("karisik") == 2
+    assert channel.is_known_mod(2)
+
+
+def test_bot_prune_memory_keeps_recent_for_purge(db, store_a, store_b, tmp_path):
+    """Bot temizliği yeni mesajlara dokunmaz: !temizle hâlâ onları siler; diğer kanal da temizlenir."""
+    bot, api = make_multi_bot(db, tmp_path)
+    asyncio.run(bot.handle_chat_event(chat(CHANNEL_A, "yeni", "a1", user_id=7)))
+    asyncio.run(bot.handle_chat_event(chat(CHANNEL_B, "eski", "b1", user_id=8)))
+    channel_b = bot.channels.get(CHANNEL_B)
+    channel_b.messages[8][0] = ("b1", 0.0)  # B'deki mesaj çok eski
+    assert bot.prune_memory() == 1
+    assert 8 not in channel_b.messages
+    asyncio.run(bot.handle_chat_event(mod_chat(CHANNEL_A, "!temizle izleyici", 2, "mod")))
+    assert ("delete", "a1") in api.calls
+
+
+def test_memory_prune_loop_runs_periodically(db, store_a, tmp_path):
+    """Döngü her turda temizlik yapar (kısa aralıkla denenir)."""
+    bot, _ = make_multi_bot(db, tmp_path)
+    calls = []
+    bot.prune_memory = lambda: calls.append(1) or 0
+
+    async def run_briefly():
+        task = asyncio.create_task(bot.memory_prune_loop(interval=0.01))
+        await asyncio.sleep(0.05)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    asyncio.run(run_briefly())
+    assert len(calls) >= 2
+
+
 # ----- Kanal ekleme ve abonelik (müdür) -----
 class SubscribingApi(FakeApi):
     """Abonelik listesini ve yeni abonelikleri taklit eder."""

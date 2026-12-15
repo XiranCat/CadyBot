@@ -25,6 +25,9 @@ log = logging.getLogger(__name__)
 # Kanal başına hafıza sınırları (çok kanalda bellek şişmesin)
 MAX_REMEMBERED_USERS = 2000
 MAX_MESSAGES_PER_USER = 50
+# Bir kişinin rolünü (mod mu değil mi) bildiğimizi saymak için en fazla bu kadar önce görülmüş olmalı.
+# Kick API moderatör listesi vermiyor; rolü sadece chat mesajındaki rozetten öğreniyoruz.
+ROLE_MAX_AGE_SECONDS = 24 * 3600
 
 
 class ChannelState:
@@ -42,6 +45,8 @@ class ChannelState:
         self.users: OrderedDict[str, int] = OrderedDict()
         # Bu kanalda moderatör olduğunu gördüğümüz kullanıcılar (moderatörlük kanala özeldir)
         self.mods: set[int] = set()
+        # kullanıcı numarası -> chat'te en son görüldüğü zaman (rol bilgisinin tazeliği için)
+        self.seen_at: dict[int, float] = {}
         # kullanıcı numarası -> son mesajlarının (mesaj no, zaman) listesi
         self.messages: OrderedDict[int, deque[tuple[str, float]]] = OrderedDict()
         # Özel komutların son kullanım zamanı (bekleme süresi kanal başına)
@@ -56,8 +61,12 @@ class ChannelState:
         key = username.lower()
         self.users[key] = user_id
         self.users.move_to_end(key)
+        self.seen_at[user_id] = time.time()
         while len(self.users) > MAX_REMEMBERED_USERS:
-            self.users.popitem(last=False)
+            _, old_id = self.users.popitem(last=False)
+            # Hafızadan düşen kişinin rolü artık bilinmiyor sayılır (mod ise mod kaydı kalır: güvenli taraf)
+            if old_id not in self.mods:
+                self.seen_at.pop(old_id, None)
         if is_mod:
             self.mods.add(user_id)
         else:
@@ -72,12 +81,46 @@ class ChannelState:
     def is_known_mod(self, user_id: int) -> bool:
         return user_id in self.mods
 
+    def role_is_known(self, user_id: int, max_age: float = ROLE_MAX_AGE_SECONDS) -> bool:
+        """Kişi son max_age saniye içinde chat'te görüldü mü? (Görüldüyse rozetinden rolünü biliyoruz.)"""
+        seen = self.seen_at.get(user_id)
+        return seen is not None and seen >= time.time() - max_age
+
+    def prune_seen(self, cutoff: float) -> int:
+        """cutoff'tan önce görülmüş kişilerin görülme kaydını atar (rolleri artık bilinmiyor sayılır).
+
+        mods kaydı silinmez: eskiden mod gördüğümüz kişiye ceza göndermemek güvenli taraftır.
+        """
+        old = [uid for uid, seen in self.seen_at.items() if seen < cutoff]
+        for uid in old:
+            del self.seen_at[uid]
+        return len(old)
+
     def known_user_id(self, username: str) -> int | None:
         return self.users.get(username.lower())
 
     def pop_messages(self, user_id: int) -> list[tuple[str, float]]:
         history = self.messages.pop(user_id, None)
         return list(history) if history else []
+
+    def prune_messages(self, cutoff: float) -> int:
+        """cutoff zamanından eski mesaj kayıtlarını bellekten atar; atılan kayıt sayısını döndürür.
+
+        Mesajı kalmayan kişinin mesaj listesi de silinir. Kullanıcı adı listesine (users) ve
+        mod listesine dokunulmaz: !ban kullanıcıadı ve "hedef mod olabilir mi" kontrolü onları kullanır.
+        """
+        removed = 0
+        empty: list[int] = []
+        for user_id, history in self.messages.items():
+            # Mesajlar geliş sırasıyla eklenir: en eskiler baştadır
+            while history and history[0][1] < cutoff:
+                history.popleft()
+                removed += 1
+            if not history:
+                empty.append(user_id)
+        for user_id in empty:
+            del self.messages[user_id]
+        return removed
 
 
 class ChannelRegistry:

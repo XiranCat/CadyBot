@@ -57,6 +57,22 @@ def test_invalid_streamer_redirect_rejected(env, monkeypatch, value):
         load_config(env)
 
 
+def test_tunnel_limit_default_and_custom(env, monkeypatch):
+    monkeypatch.delenv("TUNNEL_MONTHLY_LIMIT", raising=False)
+    assert load_config(env).tunnel_monthly_limit == 20000
+    monkeypatch.setenv("TUNNEL_MONTHLY_LIMIT", " 5000 ")
+    assert load_config(env).tunnel_monthly_limit == 5000
+    monkeypatch.setenv("TUNNEL_MONTHLY_LIMIT", "0")
+    assert load_config(env).tunnel_monthly_limit == 0  # sayaç kapalı
+
+
+@pytest.mark.parametrize("value", ["-1", "on bin", "20000.5"])
+def test_invalid_tunnel_limit_rejected(env, monkeypatch, value):
+    monkeypatch.setenv("TUNNEL_MONTHLY_LIMIT", value)
+    with pytest.raises(ConfigError, match="TUNNEL_MONTHLY_LIMIT"):
+        load_config(env)
+
+
 def test_config_positional_calls_still_work(tmp_path):
     """Eski testlerdeki gibi konumsal argümanlarla Config kurulabilmeli (yeni alanın varsayılanı var)."""
     config = Config("id", "secret", "botum", "kanal", "http://localhost:8000/callback", "127.0.0.1", 8000, tmp_path)

@@ -39,6 +39,8 @@ class Config:
     database_path: Path | None = None
     # Yayıncı girişi (panel) için Kick'in döneceği adres. Boşsa bot adresinden türetilir.
     streamer_redirect_uri: str = ""
+    # Tünelin (ngrok) aylık istek sınırı; sayaç buna yaklaşınca uyarır. 0 = sayaç kapalı.
+    tunnel_monthly_limit: int = 20_000
 
     @property
     def streamer_callback_url(self) -> str:
@@ -102,6 +104,12 @@ def load_config(env_file: Path | None = None, *, require_channel: bool = True) -
     if not port_text.isdigit() or not (1 <= int(port_text) <= 65535):
         raise ConfigError("PORT 1 ile 65535 arasında bir sayı olmalı.")
 
+    # Tünel istek sınırı (isteğe bağlı): boşsa 20000, 0 yazılırsa sayaç kapanır
+    limit_text = os.getenv("TUNNEL_MONTHLY_LIMIT", "").strip()
+    if limit_text and not limit_text.isdigit():
+        raise ConfigError("TUNNEL_MONTHLY_LIMIT 0 veya pozitif bir tam sayı olmalı (ör. 20000).")
+    tunnel_monthly_limit = int(limit_text) if limit_text else 20_000
+
     if require_channel:
         slug = _require("KICK_CHANNEL_SLUG").lower()
     else:
@@ -135,4 +143,5 @@ def load_config(env_file: Path | None = None, *, require_channel: bool = True) -
         data_dir=data_dir,
         database_path=database_path,
         streamer_redirect_uri=streamer_redirect_uri,
+        tunnel_monthly_limit=tunnel_monthly_limit,
     )

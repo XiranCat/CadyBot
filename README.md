@@ -88,7 +88,7 @@ Kick, chat mesajlarını internet üzerinden botun `/webhook` adresine gönderir
 | `!kelimesil kelime` | Kelimeyi yasaklı listeden çıkarır |
 | `!temizle kişi` | Kişinin son 1 saatteki mesajlarını siler (bot açıkken gelenler) |
 
-Kick moderatörlere ceza verdirmediği için `!ban`, `!timeout` ve `!temizle` moda uygulanmaz.
+`!ban`, `!timeout` ve `!temizle` moderatörlere ve kanal sahibine uygulanmaz. Kick'in resmi API'si moderatör listesi vermediği için bot rolü chat rozetinden öğrenir: hedef son 24 saatte chat'te görülmediyse (ör. bot yeniden başladıktan sonra hiç yazmadıysa) komut çalışmaz, bot "bu kişiyi görmedim" der; gerekirse Kick'in kendi `/ban` komutunu kullan. `!unban` herkese çalışır. Bilinen sınır: son 24 saatte rozetsiz yazıp sonra mod yapılan ve o zamandan beri yazmayan kişi korunmaz.
 
 ## Botu kullanan kanallar
 CadyBot'u kullanıyorsan ve kanalının burada görünmesini istersen GitHub'da bir sorun kaydı (issue) açarak ya da bu listeye ekleme yapan bir değişiklik (pull request) göndererek kendini ekleyebilirsin.

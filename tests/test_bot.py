@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from src.bot import ActivityLog, Bot, parse_chat_payload
+from src.commands import MOD_TARGET_MESSAGE, UNKNOWN_TARGET_MESSAGE
 from src.config import Config
 from src.kick_api import KickApiError
 from src.settings_store import SettingsStore
@@ -164,14 +165,20 @@ def test_non_mod_cannot_ban(tmp_path):
     assert api.calls == []
 
 
-def test_mod_ban_unknown_and_known_user(tmp_path):
+def test_mod_ban_seen_user_but_not_unseen_user(tmp_path):
+    """Chat'te görülen (rozetsiz) kişi banlanır; hiç görülmemiş kişi mod olabileceği için banlanmaz."""
     bot, api = make_bot(tmp_path)
+    mod = dict(user_id=2, username="mod", badges=["moderator"])
     run(bot.handle_chat_event(payload("merhaba", user_id=7, username="Hedef", message_id="h1")))
-    run(bot.handle_chat_event(payload("!ban @hedef spam", user_id=2, username="mod", badges=["moderator"])))
-    run(bot.handle_chat_event(payload("!ban uzakkisi", user_id=2, username="mod", badges=["moderator"])))
-    run(bot.handle_chat_event(payload("!ban alt_cizgi", user_id=2, username="mod", badges=["moderator"])))
-    bans = [c for c in api.calls if c[0] == "ban"]
-    assert bans == [("ban", BROADCASTER, 7, None), ("ban", BROADCASTER, 555, None), ("ban", BROADCASTER, 556, None)]
+    run(bot.handle_chat_event(payload("!ban @hedef spam", **mod)))
+    run(bot.handle_chat_event(payload("!ban uzakkisi", **mod)))
+    run(bot.handle_chat_event(payload("!ban alt_cizgi", **mod)))
+    assert [c for c in api.calls if c[0] == "ban"] == [("ban", BROADCASTER, 7, None)]
+    assert ("chat", UNKNOWN_TARGET_MESSAGE) in api.calls
+    # Kişi chat'e yazınca rolü bilinir ve banlanabilir
+    run(bot.handle_chat_event(payload("selam", user_id=555, username="uzakkisi", message_id="u1")))
+    run(bot.handle_chat_event(payload("!ban uzakkisi", **mod)))
+    assert ("ban", BROADCASTER, 555, None) in api.calls
 
 
 def test_cannot_ban_broadcaster_or_bot_or_mod(tmp_path):
@@ -186,11 +193,15 @@ def test_cannot_ban_broadcaster_or_bot_or_mod(tmp_path):
 def test_timeout_and_unban(tmp_path):
     bot, api = make_bot(tmp_path)
     mod = dict(user_id=2, username="mod", badges=["moderator"])
+    # !unban zarar vermez: hiç görülmemiş kişide de çalışır
+    run(bot.handle_chat_event(payload("!unban uzakkisi", **mod)))
+    assert ("unban", BROADCASTER, 555) in api.calls
+    run(bot.handle_chat_event(payload("!timeout uzakkisi 10", **mod)))  # görülmemiş: gönderilmez
+    assert not [c for c in api.calls if c[0] == "ban"]
+    run(bot.handle_chat_event(payload("selam", user_id=555, username="uzakkisi", message_id="u1")))
     run(bot.handle_chat_event(payload("!timeout uzakkisi 10", **mod)))
     run(bot.handle_chat_event(payload("!timeout uzakkisi abc", **mod)))
-    run(bot.handle_chat_event(payload("!unban uzakkisi", **mod)))
     assert ("ban", BROADCASTER, 555, 10) in api.calls
-    assert ("unban", BROADCASTER, 555) in api.calls
     assert len([c for c in api.calls if c[0] == "ban"]) == 1
 
 
@@ -304,7 +315,49 @@ def test_known_mod_target_never_sent_to_kick(tmp_path, command, sender):
     )
     run(bot.handle_chat_event(payload(command, message_id="k1", **issuer)))
     assert [c for c in api.calls if c[0] != "chat"] == []
-    assert ("chat", "Kick moderatörlere ceza verdirmiyor; önce modluğunu kaldır.") in api.calls
+    assert ("chat", MOD_TARGET_MESSAGE) in api.calls
+
+
+@pytest.mark.parametrize("command", ["!ban uzakkisi", "!timeout uzakkisi 10", "!temizle uzakkisi"])
+@pytest.mark.parametrize("sender", ["mod", "yayinci"])
+def test_unseen_target_never_sent_to_kick(tmp_path, command, sender):
+    """Gerçek olay (2026-12-15): yeniden başlatmadan sonra hiç yazmamış bir mod !ban ile banlandı.
+    Kick API mod listesi vermediği için rolü bilinmeyen hedefe ceza hiç gönderilmemeli."""
+    bot, api = make_bot(tmp_path)
+    issuer = (
+        dict(user_id=2, username="mod", badges=["moderator"])
+        if sender == "mod"
+        else dict(user_id=BROADCASTER, username="kanal")
+    )
+    run(bot.handle_chat_event(payload(command, message_id="k1", **issuer)))
+    assert [c for c in api.calls if c[0] != "chat"] == []
+    assert ("chat", UNKNOWN_TARGET_MESSAGE) in api.calls
+
+
+def test_role_info_expires_after_24_hours(tmp_path):
+    """Kişi 24 saatten önce görüldüyse rolü bayat sayılır (bu arada mod yapılmış olabilir)."""
+    bot, api = make_bot(tmp_path)
+    mod = dict(user_id=2, username="mod", badges=["moderator"])
+    run(bot.handle_chat_event(payload("selam", user_id=555, username="uzakkisi", message_id="u1")))
+    channel = bot.channels.legacy_channel
+    channel.seen_at[555] -= 24 * 3600 + 1
+    run(bot.handle_chat_event(payload("!ban uzakkisi", **mod)))
+    assert not [c for c in api.calls if c[0] == "ban"]
+    # Bellek temizliği bayat kaydı da atar
+    bot.prune_memory()
+    assert 555 not in channel.seen_at
+
+
+def test_mod_who_lost_badge_can_be_banned(tmp_path):
+    """Modluğu alınan kişi (rozetsiz yazınca) artık korunmaz."""
+    bot, api = make_bot(tmp_path)
+    mod = dict(user_id=2, username="mod", badges=["moderator"])
+    run(bot.handle_chat_event(payload("selam", user_id=3, username="eskimod", badges=["moderator"])))
+    run(bot.handle_chat_event(payload("!ban eskimod", **mod)))
+    assert not [c for c in api.calls if c[0] == "ban"]
+    run(bot.handle_chat_event(payload("selam", user_id=3, username="eskimod", message_id="e2")))
+    run(bot.handle_chat_event(payload("!ban eskimod", **mod)))
+    assert ("ban", BROADCASTER, 3, None) in api.calls
 
 
 def test_unban_works_on_known_mod(tmp_path):

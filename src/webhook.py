@@ -36,6 +36,7 @@ from .config import APP_NAME, Config
 from .kick_api import KickApi, KickApiError
 from .settings_store import SettingsStore
 from .streamer_auth import StreamerAuth
+from .usage_counter import UsageCounter
 
 log = logging.getLogger(__name__)
 
@@ -153,6 +154,8 @@ def create_app(
     state: dict[str, Any] = {}
     background: set[asyncio.Task[Any]] = set()
     seen_ids: OrderedDict[str, None] = OrderedDict()
+    # Tünelin aylık istek sınırına karşı sayaç (ngrok her isteği sayar: webhook, panel, geçersiz istek)
+    usage = UsageCounter(config.data_dir / "usage.json", config.tunnel_monthly_limit)
     # Yayıncı paneli API'si sadece çok kanal modunda (tek kanalda giriş yapacak yayıncı yok)
     panel: PanelApi | None = None
     if isinstance(channels, ChannelRegistry):
@@ -192,6 +195,8 @@ def create_app(
             spawn(guarded(bot.setup_loop(), "Kurulum"))
             # Kick'in sildiği abonelikleri fark edip yeniden abone olan periyodik kontrol
             spawn(guarded(bot.subscription_watch_loop(), "Abonelik kontrolü"))
+            # !temizle'nin kullanmadığı eski mesaj kayıtlarını bellekten atar
+            spawn(guarded(bot.memory_prune_loop(), "Bellek temizliği"))
             if panel is not None and isinstance(channels, ChannelRegistry):
                 panel.attach(
                     StreamerAuth(
@@ -213,8 +218,15 @@ def create_app(
                 # Görevler bitsin ki kapanırken açık HTTP isteği kalmasın
                 await asyncio.gather(*tasks, return_exceptions=True)
                 runtime.bot = None
+                usage.flush()  # kaydedilmemiş istek sayısı kaybolmasın
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.usage = usage
+
+    @app.middleware("http")
+    async def count_requests(request: Request, call_next: Any) -> Response:
+        usage.hit()
+        return await call_next(request)
     if panel is not None:
         app.include_router(panel.router)
         if (PANEL_DIR / "index.html").is_file():

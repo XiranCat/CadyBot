@@ -15,7 +15,7 @@ from collections.abc import Awaitable
 from typing import Any, TypeVar
 
 from .auth import AuthError, NotLoggedInError
-from .channel_registry import ChannelRegistry, ChannelState
+from .channel_registry import ROLE_MAX_AGE_SECONDS, ChannelRegistry, ChannelState
 from .commands import ChatContext, CommandHandler
 from .config import Config
 from .database import DatabaseError
@@ -29,6 +29,7 @@ CHAT_EVENT = "chat.message.sent"
 MESSAGE_MEMORY_SECONDS = 3600  # !temizle için mesajları 1 saat hatırla
 # Kick bir günden uzun hata veren aboneliği siler; bunu fark etmek için arada kontrol ediyoruz
 SUBSCRIPTION_CHECK_SECONDS = 600
+MEMORY_PRUNE_SECONDS = 600  # 10 dakikada bir eski mesaj kayıtlarını bellekten at
 FORBIDDEN = 403
 
 T = TypeVar("T")
@@ -223,6 +224,23 @@ class Bot:
         except KickApiError as exc:
             self.activity(f"Gereksiz abonelikler silinemedi, sonra tekrar denenecek: {exc}")
 
+    def prune_memory(self) -> int:
+        """Bütün kanallarda !temizle'nin artık kullanmayacağı (1 saatten eski) mesaj kayıtlarını atar."""
+        now = time.time()
+        removed = 0
+        for channel in self.channels.channels():
+            removed += channel.prune_messages(now - MESSAGE_MEMORY_SECONDS)
+            channel.prune_seen(now - ROLE_MAX_AGE_SECONDS)
+        if removed:
+            log.debug("Bellekten %d eski mesaj kaydı atıldı.", removed)
+        return removed
+
+    async def memory_prune_loop(self, interval: float = MEMORY_PRUNE_SECONDS) -> None:
+        """Arada bir eski mesaj kayıtlarını bellekten atar (kalabalık kanalda bellek şişmesin)."""
+        while True:
+            await asyncio.sleep(interval)
+            self.prune_memory()
+
     async def subscription_watch_loop(self, interval: float = SUBSCRIPTION_CHECK_SECONDS) -> None:
         """Arada bir kanalları ve abonelikleri kontrol eder; silinmiş aboneliği yeniler."""
         while True:
@@ -289,17 +307,17 @@ class Bot:
     # ---------- Kick'e kanal adına yapılan işlemler (403 burada yakalanır) ----------
     @staticmethod
     def _target_may_be_mod(channel: ChannelState, target_user_id: int | None) -> bool:
-        """Hedef moderatör olabilir mi? (Kick moda ceza verdirmez ve 403 döner.)
+        """Hedef moderatör olabilir mi? (Kick moda silme/timeout'ta 403/400 döner.)
 
-        Bilinen mod: evet. Chat'te hiç görülmemiş kişi (ör. !ban ile adından bulunan): durumu
-        bilinmiyor, olabilir. Chat'te mod rozeti olmadan görülen kişi: hayır; o zaman 403
-        "bot bu kanalda moderatör değil" demektir.
+        Bilinen mod: evet. Son 24 saatte chat'te görülmemiş kişi: rolü bilinmiyor, olabilir.
+        Son 24 saatte mod rozeti olmadan görülen kişi: hayır; o zaman 403 "bot bu kanalda
+        moderatör değil" demektir.
         """
         if target_user_id is None:
             return False
         if channel.is_known_mod(target_user_id):
             return True
-        return target_user_id not in list(channel.users.values())
+        return not channel.role_is_known(target_user_id)
 
     async def _channel_call(
         self, channel: ChannelState, call: Awaitable[T], *, moderation: bool, target_user_id: int | None = None
