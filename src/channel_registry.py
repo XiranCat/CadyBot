@@ -28,6 +28,10 @@ MAX_MESSAGES_PER_USER = 50
 # Bir kişinin rolünü (mod mu değil mi) bildiğimizi saymak için en fazla bu kadar önce görülmüş olmalı.
 # Kick API moderatör listesi vermiyor; rolü sadece chat mesajındaki rozetten öğreniyoruz.
 ROLE_MAX_AGE_SECONDS = 24 * 3600
+# Mod olarak gördüğümüz kişinin kaydı veritabanında bu kadar tutulur (son görülmeden itibaren)
+MOD_ROLE_KEEP_SECONDS = 90 * 24 * 3600
+# Aynı kişinin rol kaydı en fazla bu sıklıkla veritabanına yazılır (rol değişirse hemen yazılır)
+ROLE_SAVE_INTERVAL_SECONDS = 300
 
 
 class ChannelState:
@@ -47,6 +51,8 @@ class ChannelState:
         self.mods: set[int] = set()
         # kullanıcı numarası -> chat'te en son görüldüğü zaman (rol bilgisinin tazeliği için)
         self.seen_at: dict[int, float] = {}
+        # kullanıcı numarası -> rol kaydının veritabanına en son yazıldığı zaman
+        self.role_saved_at: dict[int, float] = {}
         # kullanıcı numarası -> son mesajlarının (mesaj no, zaman) listesi
         self.messages: OrderedDict[int, deque[tuple[str, float]]] = OrderedDict()
         # Özel komutların son kullanım zamanı (bekleme süresi kanal başına)
@@ -57,7 +63,9 @@ class ChannelState:
         """Kayıtlarda gösterilecek kanal adı."""
         return self.slug or str(self.broadcaster_user_id)
 
-    def remember(self, user_id: int, username: str, message_id: str, is_mod: bool) -> None:
+    def remember(self, user_id: int, username: str, message_id: str, is_mod: bool) -> bool:
+        """Chat'te görülen kişiyi hatırlar. Rolü (mod mu) önceki bilinenden farklıysa True döner."""
+        role_changed = (user_id in self.mods) != is_mod
         key = username.lower()
         self.users[key] = user_id
         self.users.move_to_end(key)
@@ -65,8 +73,9 @@ class ChannelState:
         while len(self.users) > MAX_REMEMBERED_USERS:
             _, old_id = self.users.popitem(last=False)
             # Hafızadan düşen kişinin rolü artık bilinmiyor sayılır (mod ise mod kaydı kalır: güvenli taraf)
-            if old_id not in self.mods:
+            if old_id not in self.mods and old_id != user_id:
                 self.seen_at.pop(old_id, None)
+                self.role_saved_at.pop(old_id, None)
         if is_mod:
             self.mods.add(user_id)
         else:
@@ -77,6 +86,43 @@ class ChannelState:
             self.messages.move_to_end(user_id)
             while len(self.messages) > MAX_REMEMBERED_USERS:
                 self.messages.popitem(last=False)
+        return role_changed
+
+    def load_roles(self, rows: list[dict]) -> int:
+        """Veritabanındaki rol kayıtlarını belleğe alır (bot açılırken). Alınan kayıt sayısını döndürür.
+
+        rows eskiden yeniye sıralı olmalı. Modların hepsi alınır (güvenli taraf); mod olmayanlardan
+        hafıza sınırı kadar en yenisi. Bozuk satır atlanır. Bellekte daha yeni bilgi varsa dokunulmaz.
+        """
+        others = [r for r in rows if r.get("is_mod") is not True][-MAX_REMEMBERED_USERS:]
+        keep = {id(r) for r in others}
+        loaded = 0
+        for row in rows:
+            if row.get("is_mod") is not True and id(row) not in keep:
+                continue
+            user_id, username = row.get("user_id"), row.get("username")
+            last_seen, is_mod = row.get("last_seen"), row.get("is_mod")
+            if (
+                isinstance(user_id, bool) or not isinstance(user_id, int) or user_id < 1
+                or not isinstance(username, str)
+                or isinstance(last_seen, bool) or not isinstance(last_seen, int)
+                or not isinstance(is_mod, bool)
+            ):
+                continue
+            if self.seen_at.get(user_id, float("-inf")) >= last_seen:
+                continue  # Bu kişiyi bu çalışmada zaten daha yeni gördük
+            if username:  # Adı boş kayıt da yüklenir: mod bilgisi kaybolmasın
+                key = username.lower()
+                self.users[key] = user_id
+                self.users.move_to_end(key)
+            self.seen_at[user_id] = float(last_seen)
+            self.role_saved_at[user_id] = float(last_seen)
+            if is_mod:
+                self.mods.add(user_id)
+            else:
+                self.mods.discard(user_id)
+            loaded += 1
+        return loaded
 
     def is_known_mod(self, user_id: int) -> bool:
         return user_id in self.mods
@@ -94,6 +140,7 @@ class ChannelState:
         old = [uid for uid, seen in self.seen_at.items() if seen < cutoff]
         for uid in old:
             del self.seen_at[uid]
+            self.role_saved_at.pop(uid, None)
         return len(old)
 
     def known_user_id(self, username: str) -> int | None:
@@ -131,6 +178,8 @@ class ChannelRegistry:
         self._channels: dict[int, ChannelState] = {}
         self._legacy: ChannelState | None = None
         self._lock = threading.RLock()
+        # Rol kaydı yazılamıyorsa hata bir kez yazılsın (her mesajda değil)
+        self._role_save_failed = False
 
     @classmethod
     def single(cls, store: SettingsStore, slug: str = "") -> ChannelRegistry:
@@ -213,9 +262,57 @@ class ChannelRegistry:
 
     def _make_state(self, row: dict) -> ChannelState:
         cid = row["broadcaster_user_id"]
-        return ChannelState(
+        state = ChannelState(
             cid, row["slug"], SettingsStore(self.db, cid), forbidden=row["last_forbidden_at"] is not None
         )
+        try:
+            loaded = state.load_roles(self.db.load_chat_roles(cid))
+            if loaded:
+                log.info("%s: %d kişinin chat rolü veritabanından yüklendi.", state.label, loaded)
+        except (DatabaseError, ValueError) as exc:
+            # Okunamazsa herkes "bilinmiyor" sayılır: ceza gitmez (güvenli taraf), bot çalışmaya devam eder
+            log.error("%s: chat rolleri okunamadı: %s", state.label, exc)
+        return state
+
+    # ---------- Chat rol hafızası ----------
+    def remember_chat(self, state: ChannelState, user_id: int, username: str, message_id: str, is_mod: bool) -> None:
+        """Chat'te görülen kişiyi belleğe ve (gerekiyorsa) veritabanına yazar.
+
+        Veritabanına yazma: kişi ilk kez görüldüyse, rolü değiştiyse veya son yazmadan bu yana
+        ROLE_SAVE_INTERVAL_SECONDS geçtiyse. Yazılamazsa bot çalışmaya devam eder.
+        """
+        role_changed = state.remember(user_id, username, message_id, is_mod)
+        # Tek kanal modunda gerçek kanal veritabanında yok; sadece bellek kullanılır
+        if self._legacy is not None or state.broadcaster_user_id is None:
+            return
+        now = time.time()
+        last_saved = state.role_saved_at.get(user_id)
+        if not role_changed and last_saved is not None and now - last_saved < ROLE_SAVE_INTERVAL_SECONDS:
+            return
+        # Başarısız olsa da işaretlenir: her mesajda tekrar denenip kayıt dosyası dolmasın
+        state.role_saved_at[user_id] = now
+        try:
+            self.db.save_chat_role(state.broadcaster_user_id, user_id, username, is_mod, int(now))
+        except (DatabaseError, ValueError) as exc:
+            if not self._role_save_failed:
+                log.error("%s: chat rolü veritabanına yazılamadı (sadece bellekte): %s", state.label, exc)
+            self._role_save_failed = True
+            return
+        if self._role_save_failed:
+            log.info("Chat rolleri yeniden veritabanına yazılabiliyor.")
+            self._role_save_failed = False
+
+    def prune_saved_roles(self) -> int:
+        """Veritabanındaki eski rol kayıtlarını siler (mod olmayan 24 saat, mod 90 gün)."""
+        if self._legacy is not None:
+            return 0
+        try:
+            return self.db.prune_chat_roles(
+                user_max_age_seconds=ROLE_MAX_AGE_SECONDS, mod_max_age_seconds=MOD_ROLE_KEEP_SECONDS
+            )
+        except DatabaseError as exc:
+            log.error("Eski chat rolleri silinemedi: %s", exc)
+            return 0
 
     def add(self, broadcaster_user_id: int, slug: str) -> ChannelState:
         """Kanalı veritabanına ekler (veya yeniden aktif yapar) ve izlemeye başlar.

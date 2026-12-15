@@ -231,6 +231,7 @@ class Bot:
         for channel in self.channels.channels():
             removed += channel.prune_messages(now - MESSAGE_MEMORY_SECONDS)
             channel.prune_seen(now - ROLE_MAX_AGE_SECONDS)
+        self.channels.prune_saved_roles()  # Veritabanındaki eski rol kayıtları da silinsin
         if removed:
             log.debug("Bellekten %d eski mesaj kaydı atıldı.", removed)
         return removed
@@ -436,7 +437,7 @@ class Bot:
             return
         if ctx.sender_id == self.bot_user_id:
             return  # Botun kendi mesajları: döngüye girmemek için yok say
-        channel.remember(ctx.sender_id, ctx.sender_name, ctx.message_id, ctx.is_mod)
+        self.channels.remember_chat(channel, ctx.sender_id, ctx.sender_name, ctx.message_id, ctx.is_mod)
 
         if await self._apply_filters(channel, ctx):
             return  # Mesaj silindi, komut olarak çalıştırma

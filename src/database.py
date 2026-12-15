@@ -89,6 +89,21 @@ PRAGMA user_version = 1;
 COMMIT;
 """
 
+# Chat rol hafızası: bot kimi, ne zaman, mod rozetiyle mi gördü. Yeniden başlayınca rol bilgisi
+# kaybolmasın diye. Şema sürümü (user_version) bilerek yükseltilmedi: tablo her açılışta "yoksa
+# oluştur" ile eklenir; böylece eski koda veya eski yedeğe dönülse de veritabanı açılır.
+_CHAT_ROLES_SCHEMA = """
+CREATE TABLE IF NOT EXISTS chat_roles (
+    broadcaster_user_id INTEGER NOT NULL
+        REFERENCES channels(broadcaster_user_id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL,
+    username TEXT NOT NULL,
+    is_mod INTEGER NOT NULL,
+    last_seen INTEGER NOT NULL,
+    PRIMARY KEY (broadcaster_user_id, user_id)
+)
+"""
+
 
 class DatabaseError(Exception):
     """Veritabanıyla ilgili anlaşılır hata."""
@@ -207,6 +222,7 @@ class Database:
             )
         if version < 1:
             self._conn.executescript(_SCHEMA)
+        self._conn.execute(_CHAT_ROLES_SCHEMA)
 
     @contextmanager
     def _transaction(self) -> Iterator[sqlite3.Connection]:
@@ -396,6 +412,65 @@ class Database:
             (uid, uid, uid),
         )
         return [{**_channel_row(r), "role": r["role"]} for r in rows]
+
+    # ----- Chat rol hafızası -----
+
+    def save_chat_role(
+        self, broadcaster_user_id: int, user_id: int, username: str, is_mod: bool, seen_at: int | None = None
+    ) -> None:
+        """Kişiyi kanalda (mod mu değil mi) gördüğümüzü kaydeder; varsa günceller.
+
+        Kanal kayıtlı değilse DatabaseError (yabancı anahtar) fırlar.
+        """
+        if not isinstance(is_mod, bool):
+            raise ValueError("is_mod True/False olmalı.")
+        if seen_at is None:
+            seen_at = self._now()
+        elif isinstance(seen_at, bool) or not isinstance(seen_at, int) or seen_at < 0:
+            raise ValueError("seen_at 0 veya pozitif bir tam sayı (saniye) olmalı.")
+        with self._transaction() as conn:
+            conn.execute(
+                """INSERT INTO chat_roles (broadcaster_user_id, user_id, username, is_mod, last_seen)
+                   VALUES (?, ?, ?, ?, ?)
+                   ON CONFLICT(broadcaster_user_id, user_id) DO UPDATE SET
+                       username = excluded.username, is_mod = excluded.is_mod, last_seen = excluded.last_seen""",
+                (
+                    _check_id(broadcaster_user_id),
+                    _check_user_id(user_id),
+                    _check_username(username),
+                    int(is_mod),
+                    seen_at,
+                ),
+            )
+
+    def load_chat_roles(self, broadcaster_user_id: int) -> list[dict[str, Any]]:
+        """Kanalın kayıtlı rollerini eskiden yeniye döndürür (user_id, username, is_mod, last_seen)."""
+        rows = self._query(
+            """SELECT user_id, username, is_mod, last_seen FROM chat_roles
+               WHERE broadcaster_user_id = ? ORDER BY last_seen, user_id""",
+            (_check_id(broadcaster_user_id),),
+        )
+        return [
+            {
+                "user_id": r["user_id"],
+                "username": r["username"],
+                "is_mod": bool(r["is_mod"]),
+                "last_seen": r["last_seen"],
+            }
+            for r in rows
+        ]
+
+    def prune_chat_roles(self, *, user_max_age_seconds: int, mod_max_age_seconds: int) -> int:
+        """Eski rol kayıtlarını siler: mod olmayanlar user_max_age, modlar mod_max_age saniyeden eskiyse."""
+        _check_seconds(user_max_age_seconds, "user_max_age_seconds")
+        _check_seconds(mod_max_age_seconds, "mod_max_age_seconds")
+        now = self._now()
+        with self._transaction() as conn:
+            cur = conn.execute(
+                "DELETE FROM chat_roles WHERE (is_mod = 0 AND last_seen < ?) OR (is_mod = 1 AND last_seen < ?)",
+                (now - user_max_age_seconds, now - mod_max_age_seconds),
+            )
+        return cur.rowcount
 
     # ----- İşlem kaydı (audit_log) -----
 

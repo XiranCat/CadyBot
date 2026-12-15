@@ -88,7 +88,7 @@ Kick, chat mesajlarını internet üzerinden botun `/webhook` adresine gönderir
 | `!kelimesil kelime` | Kelimeyi yasaklı listeden çıkarır |
 | `!temizle kişi` | Kişinin son 1 saatteki mesajlarını siler (bot açıkken gelenler) |
 
-`!ban`, `!timeout` ve `!temizle` moderatörlere ve kanal sahibine uygulanmaz. Kick'in resmi API'si moderatör listesi vermediği için bot rolü chat rozetinden öğrenir: hedef son 24 saatte chat'te görülmediyse (ör. bot yeniden başladıktan sonra hiç yazmadıysa) komut çalışmaz, bot "bu kişiyi görmedim" der; gerekirse Kick'in kendi `/ban` komutunu kullan. `!unban` herkese çalışır. Bilinen sınır: son 24 saatte rozetsiz yazıp sonra mod yapılan ve o zamandan beri yazmayan kişi korunmaz.
+`!ban`, `!timeout` ve `!temizle` moderatörlere ve kanal sahibine uygulanmaz. Kick'in resmi API'si moderatör listesi vermediği için bot rolü chat rozetinden öğrenir: hedef son 24 saatte chat'te görülmediyse komut çalışmaz, bot "bu kişiyi görmedim" der; gerekirse Kick'in kendi `/ban` komutunu kullan. `!unban` herkese çalışır. Bot gördüğü rolleri veritabanında saklar (kullanıcı numarası, adı, mod mu, son görülme; mod olmayanlar 24 saat, modlar son görülmeden 90 gün sonra silinir), böylece yeniden başlayınca da bilir. Modluğu alınan kişi, bot onu tekrar rozetsiz görene kadar mod sayılır. Bilinen sınır: son 24 saatte rozetsiz yazıp sonra mod yapılan ve o zamandan beri yazmayan kişi korunmaz.
 
 ## Botu kullanan kanallar
 CadyBot'u kullanıyorsan ve kanalının burada görünmesini istersen GitHub'da bir sorun kaydı (issue) açarak ya da bu listeye ekleme yapan bir değişiklik (pull request) göndererek kendini ekleyebilirsin.
@@ -116,7 +116,7 @@ ruff check src tests
 | `src/moderation.py` | Kelime ve link filtreleri |
 | `src/commands.py` | Chat komutları ve özel komutlar |
 | `src/gui.py` | Ayar penceresi |
-| `src/database.py` | SQLite veritabanı: kanallar, ayarlar, yetkiler, oturumlar |
+| `src/database.py` | SQLite veritabanı: kanallar, ayarlar, yetkiler, oturumlar, chat rolleri |
 | `src/logging_setup.py` | Hata kayıt dosyası (`data/logs/cadybot.log`), gizli değerleri `***` yapar |
 | `src/channel_registry.py` | Çok kanal: kanal başına ayar ve durum, gelen mesajı doğru kanala yönlendirir |
 | `src/streamer_auth.py` | Yayıncıların panel girişi (Kick OAuth + PKCE) ve oturumlar |
